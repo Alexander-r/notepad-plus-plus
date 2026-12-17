@@ -36,9 +36,10 @@ namespace
 	constexpr int pathRole = Qt::UserRole + 3;
 	constexpr int colorRole = Qt::UserRole + 4;
 
+	// The same icons, in the same order of priority, as the tab bar's
 	int iconIndexOf(const Buffer* buf)
 	{
-		return buf->isMonitoringOn()?3:(buf->isReadOnly()?2:(buf->isDirty()?1:0));
+		return buf->getIconStatusIdx();
 	}
 }
 
@@ -127,7 +128,7 @@ void VerticalFileSwitcherListView::initList()
 	// Grouping only tells something when both views hold documents
 	bool hasMain = false;
 	bool hasSub = false;
-	for (const TaskLstFnStatus& status : taskListInfo._tlfsLst)
+	for (const OpenedDocInfo& status : taskListInfo._openedDocInfoList)
 	{
 		hasMain = hasMain || status._iView == MAIN_VIEW;
 		hasSub = hasSub || status._iView == SUB_VIEW;
@@ -146,14 +147,14 @@ void VerticalFileSwitcherListView::initList()
 	}
 
 	QTreeWidgetItem* current = nullptr;
-	for (size_t i = 0, len = taskListInfo._tlfsLst.size(); i < len ; ++i)
+	for (size_t i = 0, len = taskListInfo._openedDocInfoList.size(); i < len ; ++i)
 	{
-		const TaskLstFnStatus& fileNameStatus = taskListInfo._tlfsLst[i];
+		const OpenedDocInfo& fileNameStatus = taskListInfo._openedDocInfoList[i];
 		auto* item = new QTreeWidgetItem;
 		item->setData(0, bufferRole, QVariant::fromValue(reinterpret_cast<quintptr>(fileNameStatus._bufID)));
 		item->setData(0, viewRole, fileNameStatus._iView);
 		item->setData(0, colorRole, fileNameStatus._docColor);
-		fillRow(item, fileNameStatus._fn, fileNameStatus._status);
+		fillRow(item, fileNameStatus._fullPathName, fileNameStatus._status);
 
 		if (QTreeWidgetItem* group = groupOf(fileNameStatus._iView))
 			group->addChild(item);

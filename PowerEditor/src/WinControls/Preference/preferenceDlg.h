@@ -380,6 +380,7 @@ private :
 
 	void createDialog(bool isRTL);
 	LRESULT onMessage(UINT message, WPARAM wParam, LPARAM lParam);
+	void onCancel() override;
 	void makeCategoryList();
 	void fitCategoryList();
 	int getIndexFromName(const wchar_t* name) const;

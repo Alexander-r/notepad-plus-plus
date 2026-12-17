@@ -483,7 +483,7 @@ private:
 	ScintillaEditView* _pMatchHighlightView = nullptr; // view of the last updateMatchHighlighting()
 	QPointer<QTimer> _matchHighlightTimer; // of updateMatchHighlightingLater(), dies with the dialog's widget
 	Finder  *_pFinder = nullptr;
-	std::wstring _findResTitle;
+	wchar_t _findResTitle[MAX_PATH] = { '\0' };
 
 	std::vector<Finder*> _findersOfFinder{};
 

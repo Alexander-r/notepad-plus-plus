@@ -137,7 +137,7 @@ namespace
 int TaskListDlg::doDialog(bool isRTL)
 {
 	::SendMessage(_hParent, WM_GETTASKLISTINFO, reinterpret_cast<WPARAM>(&_taskListInfo), 0);
-	const int nbTotal = static_cast<int>(_taskListInfo._tlfsLst.size());
+	const int nbTotal = static_cast<int>(_taskListInfo._openedDocInfoList.size());
 	if (nbTotal == 0)
 		return -1;
 
@@ -168,9 +168,9 @@ int TaskListDlg::doDialog(bool isRTL)
 
 	const QFontMetrics metrics(listFont);
 	int widest = 150;
-	for (const TaskLstFnStatus& status : _taskListInfo._tlfsLst)
+	for (const OpenedDocInfo& status : _taskListInfo._openedDocInfoList)
 	{
-		const QString name = QString::fromStdWString(status._fn);
+		const QString name = QString::fromStdWString(status._fullPathName);
 		auto* item = new QListWidgetItem(name, _list);
 		if (_icons && static_cast<size_t>(status._status) < _icons->size())
 			item->setIcon(_icons->icon(status._status));
@@ -228,10 +228,10 @@ void TaskListDlg::moveSelection(int direction)
 void TaskListDlg::pickCurrent()
 {
 	const int listIndex = _list->currentRow();
-	if (listIndex >= 0 && static_cast<size_t>(listIndex) < _taskListInfo._tlfsLst.size())
+	if (listIndex >= 0 && static_cast<size_t>(listIndex) < _taskListInfo._openedDocInfoList.size())
 	{
-		const int view2set = _taskListInfo._tlfsLst[listIndex]._iView;
-		const int index2Switch = _taskListInfo._tlfsLst[listIndex]._docIndex;
+		const int view2set = _taskListInfo._openedDocInfoList[listIndex]._iView;
+		const int index2Switch = _taskListInfo._openedDocInfoList[listIndex]._docIndex;
 		::SendMessage(_hParent, NPPM_ACTIVATEDOC, view2set, index2Switch);
 	}
 	dismiss();

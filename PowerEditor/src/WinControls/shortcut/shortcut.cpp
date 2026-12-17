@@ -15,6 +15,8 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 
+#include "shortcut.h"
+
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
@@ -29,7 +31,16 @@
 #include <memory>
 #include <algorithm>
 #include <array>
-#include "shortcut.h"
+#include <cwchar>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "Scintilla.h"
+
+#include "FindReplaceDlg_rc.h"
+#include "Notepad_plus_Window.h"
+#include "NppDarkMode.h"
 #include "Parameters.h"
 #include "ScintillaEditView.h"
 #include "resource.h"
@@ -39,236 +50,234 @@
 #include "ui_ShortcutDlg.h"
 #include "ui_ShortcutscintDlg.h"
 
-using namespace std;
+using std::vector;
 
 struct KeyIDNAME {
-	const char * name = nullptr;
+	const wchar_t* name = nullptr;
 	UCHAR id = 0;
 };
 
-KeyIDNAME namedKeyArray[] = {
-{"None", VK_NULL},
+static constexpr std::array<KeyIDNAME, 174> namedKeyArray{ {
+{ L"None", VK_NULL },
 
-{"Backspace", VK_BACK},
-{"Tab", VK_TAB},
-{"Enter", VK_RETURN},
-{"Esc", VK_ESCAPE},
-{"Spacebar", VK_SPACE},
+{ L"Backspace", VK_BACK },
+{ L"Tab", VK_TAB },
+{ L"Enter", VK_RETURN },
+{ L"Esc", VK_ESCAPE },
+{ L"Spacebar", VK_SPACE },
 
-{"Page up", VK_PRIOR},
-{"Page down", VK_NEXT},
-{"End", VK_END},
-{"Home", VK_HOME},
-{"Left", VK_LEFT},
-{"Up", VK_UP},
-{"Right", VK_RIGHT},
-{"Down", VK_DOWN},
+{ L"Page up", VK_PRIOR },
+{ L"Page down", VK_NEXT },
+{ L"End", VK_END },
+{ L"Home", VK_HOME },
+{ L"Left", VK_LEFT },
+{ L"Up", VK_UP },
+{ L"Right", VK_RIGHT },
+{ L"Down", VK_DOWN },
 
-{"INS", VK_INSERT},
-{"DEL", VK_DELETE},
+{ L"INS", VK_INSERT },
+{ L"DEL", VK_DELETE },
 
-{"0", VK_0},
-{"1", VK_1},
-{"2", VK_2},
-{"3", VK_3},
-{"4", VK_4},
-{"5", VK_5},
-{"6", VK_6},
-{"7", VK_7},
-{"8", VK_8},
-{"9", VK_9},
-{"A", VK_A},
-{"B", VK_B},
-{"C", VK_C},
-{"D", VK_D},
-{"E", VK_E},
-{"F", VK_F},
-{"G", VK_G},
-{"H", VK_H},
-{"I", VK_I},
-{"J", VK_J},
-{"K", VK_K},
-{"L", VK_L},
-{"M", VK_M},
-{"N", VK_N},
-{"O", VK_O},
-{"P", VK_P},
-{"Q", VK_Q},
-{"R", VK_R},
-{"S", VK_S},
-{"T", VK_T},
-{"U", VK_U},
-{"V", VK_V},
-{"W", VK_W},
-{"X", VK_X},
-{"Y", VK_Y},
-{"Z", VK_Z},
+{ L"0", VK_0 },
+{ L"1", VK_1 },
+{ L"2", VK_2 },
+{ L"3", VK_3 },
+{ L"4", VK_4 },
+{ L"5", VK_5 },
+{ L"6", VK_6 },
+{ L"7", VK_7 },
+{ L"8", VK_8 },
+{ L"9", VK_9 },
+{ L"A", VK_A },
+{ L"B", VK_B },
+{ L"C", VK_C },
+{ L"D", VK_D },
+{ L"E", VK_E },
+{ L"F", VK_F },
+{ L"G", VK_G },
+{ L"H", VK_H },
+{ L"I", VK_I },
+{ L"J", VK_J },
+{ L"K", VK_K },
+{ L"L", VK_L },
+{ L"M", VK_M },
+{ L"N", VK_N },
+{ L"O", VK_O },
+{ L"P", VK_P },
+{ L"Q", VK_Q },
+{ L"R", VK_R },
+{ L"S", VK_S },
+{ L"T", VK_T },
+{ L"U", VK_U },
+{ L"V", VK_V },
+{ L"W", VK_W },
+{ L"X", VK_X },
+{ L"Y", VK_Y },
+{ L"Z", VK_Z },
 
-{"Numpad 0", VK_NUMPAD0},
-{"Numpad 1", VK_NUMPAD1},
-{"Numpad 2", VK_NUMPAD2},
-{"Numpad 3", VK_NUMPAD3},
-{"Numpad 4", VK_NUMPAD4},
-{"Numpad 5", VK_NUMPAD5},
-{"Numpad 6", VK_NUMPAD6},
-{"Numpad 7", VK_NUMPAD7},
-{"Numpad 8", VK_NUMPAD8},
-{"Numpad 9", VK_NUMPAD9},
-{"Num *", VK_MULTIPLY},
-{"Num +", VK_ADD},
-// {"Num Enter"), VK_SEPARATOR},	//this one doesn't seem to work: see below
-{"Num -", VK_SUBTRACT},
-{"Num .", VK_DECIMAL},
-{"Num /", VK_DIVIDE},
-{"F1", VK_F1},
-{"F2", VK_F2},
-{"F3", VK_F3},
-{"F4", VK_F4},
-{"F5", VK_F5},
-{"F6", VK_F6},
-{"F7", VK_F7},
-{"F8", VK_F8},
-{"F9", VK_F9},
-{"F10", VK_F10},
-{"F11", VK_F11},
-{"F12", VK_F12},
+{ L"Numpad 0", VK_NUMPAD0 },
+{ L"Numpad 1", VK_NUMPAD1 },
+{ L"Numpad 2", VK_NUMPAD2 },
+{ L"Numpad 3", VK_NUMPAD3 },
+{ L"Numpad 4", VK_NUMPAD4 },
+{ L"Numpad 5", VK_NUMPAD5 },
+{ L"Numpad 6", VK_NUMPAD6 },
+{ L"Numpad 7", VK_NUMPAD7 },
+{ L"Numpad 8", VK_NUMPAD8 },
+{ L"Numpad 9", VK_NUMPAD9 },
+{ L"Num *", VK_MULTIPLY },
+{ L"Num +", VK_ADD },
+// {L"Num Enter"), VK_SEPARATOR}, //this one doesn't seem to work: see below
+{ L"Num -", VK_SUBTRACT },
+{ L"Num .", VK_DECIMAL },
+{ L"Num /", VK_DIVIDE },
+{ L"F1", VK_F1 },
+{ L"F2", VK_F2 },
+{ L"F3", VK_F3 },
+{ L"F4", VK_F4 },
+{ L"F5", VK_F5 },
+{ L"F6", VK_F6 },
+{ L"F7", VK_F7 },
+{ L"F8", VK_F8 },
+{ L"F9", VK_F9 },
+{ L"F10", VK_F10 },
+{ L"F11", VK_F11 },
+{ L"F12", VK_F12 },
 
-{"F13", VK_F13},
-{"F14", VK_F14},
-{"F15", VK_F15},
-{"F16", VK_F16},
-{"F17", VK_F17},
-{"F18", VK_F18},
-{"F19", VK_F19},
-{"F20", VK_F20},
-{"F21", VK_F21},
-{"F22", VK_F22},
-{"F23", VK_F23},
-{"F24", VK_F24},
+{ L"F13", VK_F13 },
+{ L"F14", VK_F14 },
+{ L"F15", VK_F15 },
+{ L"F16", VK_F16 },
+{ L"F17", VK_F17 },
+{ L"F18", VK_F18 },
+{ L"F19", VK_F19 },
+{ L"F20", VK_F20 },
+{ L"F21", VK_F21 },
+{ L"F22", VK_F22 },
+{ L"F23", VK_F23 },
+{ L"F24", VK_F24 },
 
-{"~", VK_OEM_3},
-{"-", VK_OEM_MINUS},
-{"=", VK_OEM_PLUS},
-{"[", VK_OEM_4},
-{"]", VK_OEM_6},
-{";", VK_OEM_1},
-{"'", VK_OEM_7},
-{"\\", VK_OEM_5},
-{",", VK_OEM_COMMA},
-{".", VK_OEM_PERIOD},
-{"/", VK_OEM_2},
+{ L"~", VK_OEM_3 },
+{ L"-", VK_OEM_MINUS },
+{ L"=", VK_OEM_PLUS },
+{ L"[", VK_OEM_4 },
+{ L"]", VK_OEM_6 },
+{ L";", VK_OEM_1 },
+{ L"'", VK_OEM_7 },
+{ L"\\", VK_OEM_5 },
+{ L",", VK_OEM_COMMA },
+{ L".", VK_OEM_PERIOD },
+{ L"/", VK_OEM_2 },
 
-{"<>", VK_OEM_102},
+{ L"<>", VK_OEM_102 },
 
 // add placeholders for the VirtualKeys that aren't on the standard en-US keyboard
-{"", VK_OEM_8},	// VK_OEM_8 not on US keyboards, despite being named
-{"", VK_SEPARATOR}, // used for the ',' in "1,234,567.89", but it's not on most keyboards, so keep it in the custom section
-{"", 0x88},		// RESERVED
-{"", 0x89},		// RESERVED
-{"", 0x8A},		// RESERVED
-{"", 0x8B},		// RESERVED
-{"", 0x8C},		// RESERVED
-{"", 0x8D},		// RESERVED
-{"", 0x8E},		// RESERVED
-{"", 0x8F},		// RESERVED
-{"", 0x92},		// OEM SPECIFIC
-{"", 0x93},		// OEM SPECIFIC
-{"", 0x94},		// OEM SPECIFIC
-{"", 0x95},		// OEM SPECIFIC
-{"", 0x96},		// OEM SPECIFIC
-{"", 0x97},		// UNASSIGNED
-{"", 0x98},		// UNASSIGNED
-{"", 0x99},		// UNASSIGNED
-{"", 0x9A},		// UNASSIGNED
-{"", 0x9B},		// UNASSIGNED
-{"", 0x9C},		// UNASSIGNED
-{"", 0x9D},		// UNASSIGNED
-{"", 0x9E},		// UNASSIGNED
-{"", 0x9F},		// UNASSIGNED
-{"", 0xB8},		// RESERVED
-{"", 0xB9},		// RESERVED
-{"", 0xC1},		// RESERVED: ABNT_C1
-{"", 0xC2},		// RESERVED: ABNT_C2
-{"", 0xC3},		// RESERVED
-{"", 0xC4},		// RESERVED
-{"", 0xC5},		// RESERVED
-{"", 0xC6},		// RESERVED
-{"", 0xC7},		// RESERVED
-{"", 0xC8},		// RESERVED
-{"", 0xC9},		// RESERVED
-{"", 0xCA},		// RESERVED
-{"", 0xCB},		// RESERVED
-{"", 0xCC},		// RESERVED
-{"", 0xCD},		// RESERVED
-{"", 0xCE},		// RESERVED
-{"", 0xCF},		// RESERVED
-{"", 0xD0},		// RESERVED
-{"", 0xD1},		// RESERVED
-{"", 0xD2},		// RESERVED
-{"", 0xD3},		// RESERVED
-{"", 0xD4},		// RESERVED
-{"", 0xD5},		// RESERVED
-{"", 0xD6},		// RESERVED
-{"", 0xD7},		// RESERVED
-{"", 0xD8},		// RESERVED
-{"", 0xD9},		// RESERVED
-{"", 0xDA},		// RESERVED
-{"", 0xE0},		// RESERVED
-{"", 0xE1},		// OEM SPECIFIC
-{"", 0xE3},		// OEM SPECIFIC
-{"", 0xE4},		// OEM SPECIFIC
-{"", 0xE6},		// OEM SPECIFIC
-{"", 0xE8},		// UNASSIGNED
-{"", 0xE9},		// OEM SPECIFIC
-{"", 0xEA},		// OEM SPECIFIC
-{"", 0xEB},		// OEM SPECIFIC
-{"", 0xEC},		// OEM SPECIFIC
-{"", 0xED},		// OEM SPECIFIC
-{"", 0xEE},		// OEM SPECIFIC
-{"", 0xEF},		// OEM SPECIFIC
-{"", 0xF0},		// OEM SPECIFIC
-{"", 0xF1},		// OEM SPECIFIC
-{"", 0xF2},		// OEM SPECIFIC
-{"", 0xF3},		// OEM SPECIFIC
-{"", 0xF4},		// OEM SPECIFIC
-{"", 0xF5},		// OEM SPECIFIC
-};
-
-#define nbKeys sizeof(namedKeyArray)/sizeof(KeyIDNAME)
+{ L"", VK_OEM_8 },	// VK_OEM_8 not on US keyboards, despite being named
+{ L"", VK_SEPARATOR }, // used for the ',' in "1,234,567.89", but it's not on most keyboards, so keep it in the custom section
+{ L"", 0x88 },		// RESERVED
+{ L"", 0x89 },		// RESERVED
+{ L"", 0x8A },		// RESERVED
+{ L"", 0x8B },		// RESERVED
+{ L"", 0x8C },		// RESERVED
+{ L"", 0x8D },		// RESERVED
+{ L"", 0x8E },		// RESERVED
+{ L"", 0x8F },		// RESERVED
+{ L"", 0x92 },		// OEM SPECIFIC
+{ L"", 0x93 },		// OEM SPECIFIC
+{ L"", 0x94 },		// OEM SPECIFIC
+{ L"", 0x95 },		// OEM SPECIFIC
+{ L"", 0x96 },		// OEM SPECIFIC
+{ L"", 0x97 },		// UNASSIGNED
+{ L"", 0x98 },		// UNASSIGNED
+{ L"", 0x99 },		// UNASSIGNED
+{ L"", 0x9A },		// UNASSIGNED
+{ L"", 0x9B },		// UNASSIGNED
+{ L"", 0x9C },		// UNASSIGNED
+{ L"", 0x9D },		// UNASSIGNED
+{ L"", 0x9E },		// UNASSIGNED
+{ L"", 0x9F },		// UNASSIGNED
+{ L"", 0xB8 },		// RESERVED
+{ L"", 0xB9 },		// RESERVED
+{ L"", 0xC1 },		// RESERVED: ABNT_C1
+{ L"", 0xC2 },		// RESERVED: ABNT_C2
+{ L"", 0xC3 },		// RESERVED
+{ L"", 0xC4 },		// RESERVED
+{ L"", 0xC5 },		// RESERVED
+{ L"", 0xC6 },		// RESERVED
+{ L"", 0xC7 },		// RESERVED
+{ L"", 0xC8 },		// RESERVED
+{ L"", 0xC9 },		// RESERVED
+{ L"", 0xCA },		// RESERVED
+{ L"", 0xCB },		// RESERVED
+{ L"", 0xCC },		// RESERVED
+{ L"", 0xCD },		// RESERVED
+{ L"", 0xCE },		// RESERVED
+{ L"", 0xCF },		// RESERVED
+{ L"", 0xD0 },		// RESERVED
+{ L"", 0xD1 },		// RESERVED
+{ L"", 0xD2 },		// RESERVED
+{ L"", 0xD3 },		// RESERVED
+{ L"", 0xD4 },		// RESERVED
+{ L"", 0xD5 },		// RESERVED
+{ L"", 0xD6 },		// RESERVED
+{ L"", 0xD7 },		// RESERVED
+{ L"", 0xD8 },		// RESERVED
+{ L"", 0xD9 },		// RESERVED
+{ L"", 0xDA },		// RESERVED
+{ L"", 0xE0 },		// RESERVED
+{ L"", 0xE1 },		// OEM SPECIFIC
+{ L"", 0xE3 },		// OEM SPECIFIC
+{ L"", 0xE4 },		// OEM SPECIFIC
+{ L"", 0xE6 },		// OEM SPECIFIC
+{ L"", 0xE8 },		// UNASSIGNED
+{ L"", 0xE9 },		// OEM SPECIFIC
+{ L"", 0xEA },		// OEM SPECIFIC
+{ L"", 0xEB },		// OEM SPECIFIC
+{ L"", 0xEC },		// OEM SPECIFIC
+{ L"", 0xED },		// OEM SPECIFIC
+{ L"", 0xEE },		// OEM SPECIFIC
+{ L"", 0xEF },		// OEM SPECIFIC
+{ L"", 0xF0 },		// OEM SPECIFIC
+{ L"", 0xF1 },		// OEM SPECIFIC
+{ L"", 0xF2 },		// OEM SPECIFIC
+{ L"", 0xF3 },		// OEM SPECIFIC
+{ L"", 0xF4 },		// OEM SPECIFIC
+{ L"", 0xF5 },		// OEM SPECIFIC
+} };
 
 
-string Shortcut::toString() const
+std::wstring Shortcut::toString() const
 {
-	string sc;
+	std::wstring sc;
 	if (!isEnabled())
 		return sc;
 
 	if (_keyCombo._isCtrl)
-		sc += "Ctrl+";
+		sc += L"Ctrl+";
 	if (_keyCombo._isAlt)
-		sc += "Alt+";
+		sc += L"Alt+";
 	if (_keyCombo._isShift)
-		sc += "Shift+";
+		sc += L"Shift+";
 
-	string keyString;
+	std::wstring keyString;
 	getKeyStrFromVal(_keyCombo._key, keyString);
 	sc += keyString;
 	return sc;
 }
 
-void Shortcut::setName(const char* menuName, const char* shortcutName)
+void Shortcut::setName(const wchar_t* menuName, const wchar_t* shortcutName)
 {
-	_menuName = std::string(menuName).substr(0, menuItemStrLenMax - 1);
-	const std::string source = shortcutName ? shortcutName : menuName;
+	_menuName = std::wstring(menuName).substr(0, menuItemStrLenMax - 1);
+	const std::wstring source = shortcutName ? shortcutName : menuName;
 
 	_name.clear();
 	for (size_t j = 0; j < source.size() && _name.size() < (menuItemStrLenMax - 1); ++j)
 	{
-		if (source[j] != '&')
+		if (source[j] != L'&')
 		{
 			_name += source[j];
 		}
-		else if (j + 1 < source.size() && source[j + 1] == '&') //check if this ampersand is being escaped
+		else if (j + 1 < source.size() && source[j + 1] == L'&') //check if this ampersand is being escaped
 		{
 			_name += source[j];
 			++j;	//skip escaped ampersand
@@ -276,34 +285,34 @@ void Shortcut::setName(const char* menuName, const char* shortcutName)
 	}
 }
 
-string ScintillaKeyMap::toString() const
+std::wstring ScintillaKeyMap::toString() const
 {
-	string sc;
+	std::wstring sc;
 	size_t nbCombos = getSize();
 	for (size_t combo = 0; combo < nbCombos; ++combo)
 	{
 		sc += toString(combo);
 		if (combo < nbCombos - 1)
-			sc += " / ";
+			sc += L" / ";
 	}
 	return sc;
 }
 
-string ScintillaKeyMap::toString(size_t index) const
+std::wstring ScintillaKeyMap::toString(size_t index) const
 {
-	string sc = "";
+	std::wstring sc;
 	if (!isEnabled())
 		return sc;
 
 	KeyCombo kc = _keyCombos[index];
 	if (kc._isCtrl)
-		sc += "Ctrl+";
+		sc += L"Ctrl+";
 	if (kc._isAlt)
-		sc += "Alt+";
+		sc += L"Alt+";
 	if (kc._isShift)
-		sc += "Shift+";
+		sc += L"Shift+";
 
-	string keyString;
+	std::wstring keyString;
 	getKeyStrFromVal(kc._key, keyString);
 	sc += keyString;
 	return sc;
@@ -346,11 +355,11 @@ int ScintillaKeyMap::addKeyCombo(KeyCombo combo)
 	{	//if already in the list do not add it
 		const KeyCombo& kc = _keyCombos[i];
 		if (combo._key == kc._key && combo._isCtrl == kc._isCtrl && combo._isAlt == kc._isAlt && combo._isShift == kc._isShift)
-			return static_cast<int32_t>(i);	//already in the list
+			return static_cast<int>(i); // already in the list
 	}
 	_keyCombos.push_back(combo);
 	++_size;
-	return static_cast<int32_t>(_size - 1);
+	return static_cast<int>(_size - 1);
 }
 
 bool ScintillaKeyMap::isEnabled() const
@@ -363,12 +372,12 @@ size_t ScintillaKeyMap::getSize() const
 	return _size;
 }
 
-void getKeyStrFromVal(UCHAR keyVal, string & str)
+void getKeyStrFromVal(UCHAR keyVal, std::wstring& str)
 {
-	str = "";
+	str = L"";
 	bool found = false;
 	size_t i;
-	for (i = 0; i < nbKeys; ++i)
+	for (i = 0; i < namedKeyArray.size(); ++i)
 	{
 		if (keyVal == namedKeyArray[i].id)
 		{
@@ -376,7 +385,7 @@ void getKeyStrFromVal(UCHAR keyVal, string & str)
 			break;
 		}
 	}
-	if (found) 
+	if (found)
 	{
 		// by default, assume it will just use the original name
 		str = namedKeyArray[i].name;
@@ -384,22 +393,22 @@ void getKeyStrFromVal(UCHAR keyVal, string & str)
 		// but if that key is mapped on this keyboard, then use the mapped name (if the name is empty, it is not on the active keyboard)
 	}
 	else 
-		str = "Unlisted";
+		str = L"Unlisted";
 }
 
-void getNameStrFromCmd(DWORD cmd, wstring & str)
+void getNameStrFromCmd(DWORD cmd, std::wstring& str)
 {
 	if ((cmd >= ID_MACRO) && (cmd < ID_MACRO_LIMIT))
 	{
 		const vector<MacroShortcut> & theMacros = (NppParameters::getInstance()).getMacroList();
 		int i = cmd - ID_MACRO;
-		str = string2wstring(theMacros[i].getName(), CP_UTF8);
+		str = theMacros[i].getName();
 	}
 	else if ((cmd >= ID_USER_CMD) && (cmd < ID_USER_CMD_LIMIT))
 	{
 		const vector<UserCommand> & userCommands = (NppParameters::getInstance()).getUserCommandList();
 		int i = cmd - ID_USER_CMD;
-		str = string2wstring(userCommands[i].getName(), CP_UTF8);
+		str = userCommands[i].getName();
 	}
 	else if ((cmd >= ID_PLUGINS_CMD) && (cmd < ID_PLUGINS_CMD_LIMIT))
 	{
@@ -413,7 +422,7 @@ void getNameStrFromCmd(DWORD cmd, wstring & str)
 				break;
 			}
 		}
-		str = string2wstring(pluginCmds[i].getName(), CP_UTF8);
+		str = pluginCmds[i].getName();
 	}
 	else
 	{
@@ -455,7 +464,7 @@ namespace
 		{
 			if (key.name[0])
 			{
-				combo->addItem(QString::fromUtf8(key.name));
+				combo->addItem(QString::fromWCharArray(key.name));
 				keyIds.push_back(key.id);
 			}
 		}
@@ -496,7 +505,7 @@ int Shortcut::doDialog()
 		ui.conflictStatic->setVisible(hasKeyConflict());
 	};
 
-	ui.nameEdit->setText(QString::fromUtf8(_canModifyName ? getMenuName() : getName()));
+	ui.nameEdit->setText(QString::fromWCharArray(_canModifyName ? getMenuName() : getName()));
 	ui.nameEdit->setReadOnly(!_canModifyName);
 	ui.ctrlCheck->setChecked(_keyCombo._isCtrl);
 	ui.altCheck->setChecked(_keyCombo._isAlt);
@@ -546,7 +555,7 @@ int Shortcut::doDialog()
 		if (!isEnabled())
 			_keyCombo._isCtrl = _keyCombo._isAlt = _keyCombo._isShift = false;
 		if (_canModifyName)
-			setName(ui.nameEdit->text().toUtf8().constData());
+			setName(ui.nameEdit->text().toStdWString().c_str());
 	}
 	notifyEditingEnded();
 	return (result == QDialog::Accepted) ? 0 : -1;
@@ -951,7 +960,7 @@ void ScintillaAccelerator::updateKeys()
 	for (size_t i = 0; i < nb; ++i)
 	{
 		::SendMessage(_vScintillas[i], SCI_CLEARALLCMDKEYS, 0, 0);
-		for (int32_t j = static_cast<int32_t>(mapSize) - 1; j >= 0; j--) //reverse order, top of the list has highest priority
+		for (auto j = static_cast<int>(mapSize) - 1; j >= 0; --j) // reverse order, top of the list has highest priority
 		{	
 			ScintillaKeyMap skm = map[j];
 			if (skm.isEnabled()) 
@@ -970,7 +979,7 @@ void ScintillaAccelerator::updateKeys()
 	}
 }
 
-void ScintillaAccelerator::updateMenuItemByID(const ScintillaKeyMap& skm, int id)
+void ScintillaAccelerator::updateMenuItemByID(const ScintillaKeyMap& skm, int id) const
 {
 	QAction* action = nppFindMenuAction(_hAccelMenu, id);
 	if (!action)
@@ -997,7 +1006,7 @@ int ScintillaKeyMap::doDialog()
 	Ui::ShortcutscintDlg ui;
 	ui.setupUi(&dialog);
 
-	const auto toQ = [](const std::string& text) { return QString::fromUtf8(text.c_str()); };
+	const auto toQ = [](const std::wstring& text) { return QString::fromStdWString(text); };
 
 	ui.nameEdit->setText(toQ(_name));
 	_keyCombo = _keyCombos[0];
@@ -1176,12 +1185,13 @@ void CommandShortcut::setCategoryFromMenu(HMENU hMenu)
 		pNativeSpeaker->getMainMenuEntryName(_category, hMenu, "run", L"Run");
 }
 
-CommandShortcut& CommandShortcut::operator = (const Shortcut& sct)
+bool CommandShortcut::assign(const Shortcut& sct)
 {
-	if (this != &sct)
+	if (*this != sct)
 	{
-		this->_name = sct.getName();
-		this->_keyCombo = sct.getKeyCombo();
+		_name = sct.getName();
+		_keyCombo = sct.getKeyCombo();
+		return true;
 	}
-	return *this;
+	return false;
 }

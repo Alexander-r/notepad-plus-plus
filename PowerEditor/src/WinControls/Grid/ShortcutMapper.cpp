@@ -198,7 +198,7 @@ void ShortcutMapper::onTabChanged(int index)
 	fillOutGrid();
 }
 
-void ShortcutMapper::addRow(size_t index, const string& name, const string& shortcut, const wstring& extra, bool isConflict)
+void ShortcutMapper::addRow(size_t index, const wstring& name, const wstring& shortcut, const wstring& extra, bool isConflict)
 {
 	const int row = static_cast<int>(_shortcutIndex.size());
 	_shortcutIndex.push_back(index);
@@ -219,8 +219,8 @@ void ShortcutMapper::addRow(size_t index, const string& name, const string& shor
 		_grid->setItem(row, column, item);
 	};
 
-	setCell(0, QString::fromUtf8(name));
-	setCell(1, QString::fromUtf8(shortcut));
+	setCell(0, QString::fromStdWString(name));
+	setCell(1, QString::fromStdWString(shortcut));
 	if (_grid->columnCount() > 2)
 		setCell(2, QString::fromStdWString(extra));
 }
@@ -235,15 +235,15 @@ bool ShortcutMapper::isFilterValid(Shortcut sc)
 	if (filterSize == 0)
 		return true;
 
-	wstring shortcut_name = stringToLower(string2wstring(sc.getName(), CP_UTF8));
-	wstring shortcut_value = stringToLower(string2wstring(sc.toString(), CP_UTF8));
+	std::wstring shortcut_name = stringToLower(sc.getName());
+	std::wstring shortcut_value = stringToLower(sc.toString());
 
 	for (size_t i = 0; i < filterSize; ++i)
 	{
-		wstring filterWord = _shortcutFilter.at(i);
+		std::wstring filterWord = _shortcutFilter.at(i);
 		// every word must be matched by keycombo or name
-		if (shortcut_name.find(filterWord) == std::string::npos &&
-			shortcut_value.find(filterWord) == std::string::npos)
+		if (shortcut_name.find(filterWord) == std::wstring::npos &&
+			shortcut_value.find(filterWord) == std::wstring::npos)
 			return false;
 	}
 	return true;
@@ -259,17 +259,17 @@ bool ShortcutMapper::isFilterValid(PluginCmdShortcut sc)
 	if (filterSize == 0)
 		return true;
 
-	wstring shortcut_name = stringToLower(string2wstring(sc.getName(), CP_UTF8));
-	wstring shortcut_value = stringToLower(string2wstring(sc.toString(), CP_UTF8));
-	wstring module_name = stringToLower(string2wstring(sc.getModuleName(), CP_UTF8));
+	std::wstring shortcut_name = stringToLower(sc.getName());
+	std::wstring shortcut_value = stringToLower(sc.toString());
+	std::wstring module_name = stringToLower(sc.getModuleName());
 	
 	for (size_t i = 0; i < filterSize; ++i)
 	{
-		wstring filterWord = _shortcutFilter.at(i);
+		std::wstring filterWord = _shortcutFilter.at(i);
 		// every word must be matched by keycombo or name or plugin name
-		if (shortcut_name.find(filterWord) == std::string::npos &&
-			shortcut_value.find(filterWord) == std::string::npos &&
-			module_name.find(filterWord) == std::string::npos)
+		if (shortcut_name.find(filterWord) == std::wstring::npos &&
+			shortcut_value.find(filterWord) == std::wstring::npos &&
+			module_name.find(filterWord) == std::wstring::npos)
 			return false;
 	}
 	return true;
@@ -285,15 +285,15 @@ bool ShortcutMapper::isFilterValid(ScintillaKeyMap sc)
 	if (filterSize == 0)
 		return true;
 
-	wstring shortcut_name = stringToLower(string2wstring(sc.getName(), CP_UTF8));
-	wstring shortcut_value = stringToLower(string2wstring(sc.toString(), CP_UTF8));
+	std::wstring shortcut_name = stringToLower(sc.getName());
+	std::wstring shortcut_value = stringToLower(sc.toString());
 
 	for (size_t i = 0; i < filterSize; ++i)
 	{
-		wstring filterWord = _shortcutFilter.at(i);
+		std::wstring filterWord = _shortcutFilter.at(i);
 		// every word must be matched by keycombo or name
-		if (shortcut_name.find(filterWord) == std::string::npos &&
-			shortcut_value.find(filterWord) == std::string::npos)
+		if (shortcut_name.find(filterWord) == std::wstring::npos &&
+			shortcut_value.find(filterWord) == std::wstring::npos)
 			return false;
 	}
 	return true;
@@ -371,7 +371,7 @@ void ShortcutMapper::fillOutGrid()
 			if (isFilterValid(cshortcuts[i]))
 			{
 				//avoid empty strings for better performance
-				const string keys = cshortcuts[i].isEnabled() ? cshortcuts[i].toString() : string();
+				const wstring keys = cshortcuts[i].isEnabled() ? cshortcuts[i].toString() : wstring();
 				addRow(i, cshortcuts[i].getName(), keys, getExtra(cshortcuts[i]), findKeyConflicts(nullptr, cshortcuts[i].getKeyCombo(), i));
 			}
 		}
@@ -402,7 +402,7 @@ void ShortcutMapper::fillOutGrid()
 
 		case STATE_PLUGIN:
 		{
-			addRows(nppParam.getPluginCommandList(), [](const PluginCmdShortcut& shortcut) { return string2wstring(shortcut.getModuleName(), CP_UTF8); });
+			addRows(nppParam.getPluginCommandList(), [](const PluginCmdShortcut& shortcut) { return wstring(shortcut.getModuleName()); });
 			isModifyEnabled = isClearEnabled = nbItems > 0;
 		}
 		break;
@@ -428,7 +428,7 @@ void ShortcutMapper::fillOutGrid()
 						}
 					}
 
-					const string keys = cshortcuts[i].isEnabled() ? cshortcuts[i].toString() : string();
+					const wstring keys = cshortcuts[i].isEnabled() ? cshortcuts[i].toString() : wstring();
 					addRow(i, cshortcuts[i].getName(), keys, {}, isMarker);
 				}
 			}
@@ -931,9 +931,9 @@ bool ShortcutMapper::findKeyConflicts(wstring * const keyConflictLocation,
 							*keyConflictLocation += L"  |  ";
 							*keyConflictLocation += std::to_wstring(itemIndex + 1);
 							*keyConflictLocation += L"   ";
-							*keyConflictLocation += string2wstring(vShortcuts[itemIndex].getName(), CP_UTF8);
+							*keyConflictLocation += vShortcuts[itemIndex].getName();
 							*keyConflictLocation += L"  ( ";
-							*keyConflictLocation += string2wstring(vShortcuts[itemIndex].toString(), CP_UTF8);
+							*keyConflictLocation += vShortcuts[itemIndex].toString();
 							*keyConflictLocation += L" )";
 						}
 					}
@@ -965,9 +965,9 @@ bool ShortcutMapper::findKeyConflicts(wstring * const keyConflictLocation,
 							*keyConflictLocation += L"  |  ";
 							*keyConflictLocation += std::to_wstring(itemIndex + 1);
 							*keyConflictLocation += L"   ";
-							*keyConflictLocation += string2wstring(vShortcuts[itemIndex].getName(), CP_UTF8);
+							*keyConflictLocation += vShortcuts[itemIndex].getName();
 							*keyConflictLocation += L"  ( ";
-							*keyConflictLocation += string2wstring(vShortcuts[itemIndex].toString(), CP_UTF8);
+							*keyConflictLocation += vShortcuts[itemIndex].toString();
 							*keyConflictLocation += L" )";
 						}
 					}
@@ -999,9 +999,9 @@ bool ShortcutMapper::findKeyConflicts(wstring * const keyConflictLocation,
 							*keyConflictLocation += L"  |  ";
 							*keyConflictLocation += std::to_wstring(itemIndex + 1);
 							*keyConflictLocation += L"   ";
-							*keyConflictLocation += string2wstring(vShortcuts[itemIndex].getName(), CP_UTF8);
+							*keyConflictLocation += vShortcuts[itemIndex].getName();
 							*keyConflictLocation += L"  ( ";
-							*keyConflictLocation += string2wstring(vShortcuts[itemIndex].toString(), CP_UTF8);
+							*keyConflictLocation += vShortcuts[itemIndex].toString();
 							*keyConflictLocation += L" )";
 						}
 					}
@@ -1033,9 +1033,9 @@ bool ShortcutMapper::findKeyConflicts(wstring * const keyConflictLocation,
 							*keyConflictLocation += L"  |  ";
 							*keyConflictLocation += std::to_wstring(itemIndex + 1);
 							*keyConflictLocation += L"   ";
-							*keyConflictLocation += string2wstring(vShortcuts[itemIndex].getName(), CP_UTF8);
+							*keyConflictLocation += vShortcuts[itemIndex].getName();
 							*keyConflictLocation += L"  ( ";
-							*keyConflictLocation += string2wstring(vShortcuts[itemIndex].toString(), CP_UTF8);
+							*keyConflictLocation += vShortcuts[itemIndex].toString();
 							*keyConflictLocation += L" )";
 						}
 					}
@@ -1073,9 +1073,9 @@ bool ShortcutMapper::findKeyConflicts(wstring * const keyConflictLocation,
 									*keyConflictLocation += L"*   ";
 								else
 									*keyConflictLocation += L"   ";
-								*keyConflictLocation += string2wstring(vShortcuts[itemIndex].getName(), CP_UTF8);
+								*keyConflictLocation += vShortcuts[itemIndex].getName();
 								*keyConflictLocation += L"  ( ";
-								*keyConflictLocation += string2wstring(vShortcuts[itemIndex].toString(sciIndex), CP_UTF8);
+								*keyConflictLocation += vShortcuts[itemIndex].toString(sciIndex);
 								*keyConflictLocation += L" )";
 							}
 						}

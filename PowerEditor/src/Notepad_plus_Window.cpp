@@ -30,6 +30,7 @@
 #include <QMenuBar>
 #include <QMimeData>
 #include <QResizeEvent>
+#include <QScreen>
 #include <QUrl>
 
 #include "NppResources.h"
@@ -237,7 +238,28 @@ void Notepad_plus_Window::init(HINSTANCE hInst, HWND parent, const wchar_t *cmdL
 	gNppHWND = _hSelf;
 
 	if (cmdLineParams->isPointValid())
-		_hSelf->setGeometry(cmdLineParams->_point.x, cmdLineParams->_point.y, nppGUI._appPos.right, nppGUI._appPos.bottom);
+	{
+		// Keep a part of the title bar on the screen, so that the window can still be reached
+		QPoint pt(cmdLineParams->_point.x, cmdLineParams->_point.y);
+		const QScreen* screen = QGuiApplication::screenAt(pt);
+		if (!screen)
+			screen = QGuiApplication::primaryScreen();
+
+		if (screen)
+		{
+			const QRect workArea = screen->availableGeometry();
+			constexpr int offsetWorkspace = 10;
+			constexpr int offsetWindow = 170;
+
+			if (pt.x() > (workArea.right() - offsetWorkspace))
+				pt.rx() -= offsetWindow;
+
+			if (pt.y() > (workArea.bottom() - offsetWorkspace))
+				pt.ry() -= offsetWindow;
+		}
+
+		_hSelf->setGeometry(pt.x(), pt.y(), nppGUI._appPos.right, nppGUI._appPos.bottom);
+	}
 	else
 		_hSelf->setGeometry(nppGUI._appPos.left, nppGUI._appPos.top, nppGUI._appPos.right, nppGUI._appPos.bottom);
 

@@ -295,7 +295,13 @@ void PreferenceDlg::createDialog(bool isRTL)
 		if (row >= 0)
 			showDialogByIndex(row);
 	});
-	QObject::connect(ui.buttonClose, &QAbstractButton::clicked, dialog, [this]() { display(false); });
+	QObject::connect(ui.buttonClose, &QAbstractButton::clicked, dialog, [this]() { onCancel(); });
+}
+
+void PreferenceDlg::onCancel()
+{
+	display(false);
+	::SendMessage(_hParent, NPPM_INTERNAL_SAVESETTINGS, SAVESETTINGS_PREFERENCES, 0);
 }
 
 bool PreferenceDlg::goToSection(size_t iPage, intptr_t ctrlID)
@@ -1414,6 +1420,7 @@ void EditingSubDlg::initScintParam()
 	setChecked(IDC_CHECK_DISABLEADVANCEDSCROLL, svp._disableAdvancedScrolling);
 	setChecked(IDC_CHECK_LINECUTCOPYWITHOUTSELECTION, svp._lineCopyCutWithoutSelection);
 	setChecked(IDC_CHECK_DISABLESELECTEDTEXTDRAGDROP, svp._disableSelectedTextDragDrop);
+	setChecked(IDC_CHECK_WORDWRAPBYDEFAULT, svp._doWrapByDefault);
 }
 
 void EditingSubDlg::changeLineHiliteMode(bool enableSlider)
@@ -1534,6 +1541,10 @@ intptr_t EditingSubDlg::onCommand(WPARAM wParam, LPARAM lParam)
 			::SendMessage(mainWindow(), NPPM_INTERNAL_DISABLESELECTEDTEXTDRAGDROP, 0, 0);
 			return TRUE;
 		}
+
+		case IDC_CHECK_WORDWRAPBYDEFAULT:
+			svp._doWrapByDefault = isCheckedOrNot(IDC_CHECK_WORDWRAPBYDEFAULT);
+			return TRUE;
 
 		case IDC_CHECK_RIGHTCLICKKEEPSSELECTION:
 			svp._rightClickKeepsSelection = isCheckedOrNot(IDC_CHECK_RIGHTCLICKKEEPSSELECTION);

@@ -13,11 +13,19 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+
 #pragma once
+
+#include <string>
+
 #include "Notepad_plus.h"
+#include "Parameters.h"
+#include "Window.h"
+#include "dpiManagerV2.h"
+#include "resource.h"
 
-constexpr int splitterSize = 8;
-
+inline constexpr int splitterSize = 8;
 
 class QMainWindow;
 
@@ -26,11 +34,11 @@ class QMainWindow;
 class Notepad_plus_Window : public Window
 {
 public:
-	void init(HINSTANCE, HWND, const wchar_t *cmdLine, CmdLineParams *cmdLineParams);
+	void init(HINSTANCE hInst, HWND parent, const wchar_t* cmdLine, CmdLineParams* cmdLineParams);
 
 	QMainWindow* mainWindow() const;
 
-	bool emergency(const std::wstring& emergencySavedDir) {
+	bool emergency(const wchar_t* emergencySavedDir) {
 		return _notepad_plus_plus_core.emergency(emergencySavedDir);
 	}
 
@@ -44,7 +52,7 @@ public:
 
 	void destroy() override;
 
-	QIcon* getAbsentIcoHandle() {
+	QIcon* getAbsentIcoHandle() const {
 		return _hIconAbsent;
 	}
 

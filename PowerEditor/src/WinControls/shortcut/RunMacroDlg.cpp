@@ -47,7 +47,7 @@ void RunMacroDlg::initMacroList()
 		macroCombo->addItem(QStringLiteral("Current recorded macro"));
 
 	for (size_t i = 0, len = macroList.size(); i < len ; ++i)
-		macroCombo->addItem(QString::fromStdWString(string2wstring(macroList[i].getName(), CP_UTF8)));
+		macroCombo->addItem(QString::fromStdWString(macroList[i].getName()));
 
 	macroCombo->setCurrentIndex(0);
 	_macroIndex = 0;

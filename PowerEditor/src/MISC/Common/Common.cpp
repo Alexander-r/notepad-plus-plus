@@ -1640,6 +1640,30 @@ BOOL getDiskFreeSpaceWithTimeout(const wchar_t* dirPath, ULARGE_INTEGER* freeByt
 	return TRUE;
 }
 
+bool isEnoughFreeDiskSpace(const wchar_t* dirPath, const ULARGE_INTEGER minBytesRequested, bool withTimeoutIO)
+{
+	ULARGE_INTEGER freeBytesForUser{};
+	if (withTimeoutIO)
+	{
+		if (!getDiskFreeSpaceWithTimeout(dirPath, &freeBytesForUser))
+			return false; // cannot determine, rather return false here
+	}
+	else
+	{
+		const QStorageInfo storage(toQ(dirPath));
+		if (!storage.isValid())
+			return false; // cannot determine, rather return false here
+		freeBytesForUser.QuadPart = static_cast<std::uint64_t>(storage.bytesAvailable());
+	}
+
+	// beware that if a file already exists on disk and the checking here is for a "Save" but not for a "SaveAsDifferentFile" op,
+	// the file current size on disk should also be taken into account (subtracted from) for the overall minBytesRequested param
+	// since the file itself will be overwritten
+	if (freeBytesForUser.QuadPart < minBytesRequested.QuadPart)
+		return false; // not enough
+	else
+		return true; // ok, enough
+}
 
 BOOL getFileAttributesExWithTimeout(const wchar_t* filePath, WIN32_FILE_ATTRIBUTE_DATA* fileAttr,
 	DWORD milliSec2wait, bool* isTimeoutReached, DWORD* pdwWin32ApiError)

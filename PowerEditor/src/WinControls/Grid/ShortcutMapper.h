@@ -78,7 +78,7 @@ private:
 	void initGrid();
 	void fillOutGrid();
 	void connectControls();
-	void addRow(size_t index, const std::string& name, const std::string& shortcut, const std::wstring& extra, bool isConflict);
+	void addRow(size_t index, const std::wstring& name, const std::wstring& shortcut, const std::wstring& extra, bool isConflict);
 	void saveCurrentView();
 	void onTabChanged(int index);
 	void onRowChanged();

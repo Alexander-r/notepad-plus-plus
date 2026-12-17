@@ -40,6 +40,7 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QWindow>
+#include <QXmlStreamReader>
 #include <QUrl>
 #include <QAbstractScrollArea>
 #include <QtMath>
@@ -2970,7 +2971,7 @@ private slots:
 		NppParameters& nppParams = NppParameters::getInstance();
 		std::vector<MacroShortcut>& macros = nppParams.getMacroList();
 		QVERIFY(macros.size() >= 2);
-		QCOMPARE(QString::fromStdString(macros[1].getName()), QStringLiteral("Windows macro"));
+		QCOMPARE(QString::fromWCharArray(macros[1].getName()), QStringLiteral("Windows macro"));
 		QCOMPARE(macros[1].getMacro().size(), std::size(windowsMacro));
 
 		command(IDM_FILE_NEW);
@@ -3142,7 +3143,7 @@ private slots:
 
 		NppParameters& nppParams = NppParameters::getInstance();
 		MacroShortcut& saved = nppParams.getMacroList().back();
-		QCOMPARE(QString::fromStdString(saved.getName()), QStringLiteral("Recorded macro"));
+		QCOMPARE(QString::fromWCharArray(saved.getName()), QStringLiteral("Recorded macro"));
 		const Macro& steps = saved.getMacro();
 		QCOMPARE(steps.size(), std::size(windowsMacro));
 		for (size_t i = 0; i < steps.size(); ++i)
@@ -4323,6 +4324,10 @@ QT_WARNING_POP
 		QCOMPARE(complete(QStringLiteral("~/inHo")), QStringLiteral("~/inHome.txt"));
 		QVERIFY(complete(QStringLiteral("/us")).startsWith(QStringLiteral("/usr")));
 
+		// Names in a script whose characters take several bytes each
+		writeFile(_files.filePath(QStringLiteral("completion/日本語の名前.txt")), "x");
+		QCOMPARE(complete(folder + QStringLiteral("/日本")), folder + QStringLiteral("/日本語の名前.txt"));
+
 		// Not a path, or a file that is complete already
 		QVERIFY(complete(QStringLiteral("just/a/word")).isEmpty());
 		QVERIFY(complete(QStringLiteral("nothing here")).isEmpty());
@@ -5236,6 +5241,458 @@ QT_WARNING_POP
 				hasSave = hasSave || action->shortcut() == QKeySequence(QStringLiteral("Ctrl+S"));
 		}
 		QVERIFY(hasSave);
+	}
+
+	// The tab bar that shows a document of this name
+	QTabBar* tabBarWith(const QString& name) const
+	{
+		const QList<QTabBar*> bars = mainWindow()->findChildren<QTabBar*>();
+		for (QTabBar* bar : bars)
+		{
+			for (int i = 0; i < bar->count(); ++i)
+			{
+				if (bar->tabText(i) == name)
+					return bar;
+			}
+		}
+		return nullptr;
+	}
+
+	static int tabIndexIn(const QTabBar* tabs, const QString& name)
+	{
+		for (int i = 0; i < tabs->count(); ++i)
+		{
+			if (tabs->tabText(i) == name)
+				return i;
+		}
+		return -1;
+	}
+
+	void switchToFile(const QString& path) const
+	{
+		send(NPPM_SWITCHTOFILE, 0, reinterpret_cast<LPARAM>(path.toStdWString().c_str()));
+		QCoreApplication::processEvents();
+	}
+
+	Buffer* currentBuffer() const
+	{
+		return reinterpret_cast<Buffer*>(send(NPPM_GETCURRENTBUFFERID));
+	}
+
+	// The Preferences dialog, open at a page
+	QWidget* preferencesAt(const QString& page) const
+	{
+		command(IDM_SETTING_PREFERENCE);
+		QWidget* dialog = visibleDialogWith(IDC_LIST_DLGTITLE);
+		if (!dialog)
+			return nullptr;
+		auto* categories = qobject_cast<QListWidget*>(nppFindControl(dialog, IDC_LIST_DLGTITLE));
+		const QList<QListWidgetItem*> found = categories->findItems(page, Qt::MatchExactly);
+		if (found.isEmpty())
+			return nullptr;
+		categories->setCurrentItem(found.first());
+		return dialog;
+	}
+
+	// Word wrap belongs to each document, and the preferences give it to new ones
+	void wordWrapPerDocument()
+	{
+		HMENU mainMenu = reinterpret_cast<HMENU>(send(NPPM_INTERNAL_GETMENU));
+		auto& svp = const_cast<ScintillaViewParams&>(NppParameters::getInstance().getSVP());
+		const bool wrapByDefault = svp._doWrapByDefault;
+		svp._doWrapByDefault = false;
+		const auto isWrapped = [this]() { return ::SendMessage(currentEditor(), SCI_GETWRAPMODE, 0, 0) != SC_WRAP_NONE; };
+
+		openWithContent(QStringLiteral("wrapOne.txt"), "one\n");
+		const QString onePath = currentPath();
+		openWithContent(QStringLiteral("wrapTwo.txt"), "two\n");
+		const QString twoPath = currentPath();
+
+		// Wrapping one document leaves the other as it is, and the menu follows the current one
+		QVERIFY(!isWrapped());
+		command(IDM_VIEW_WRAP);
+		QVERIFY(isWrapped());
+		QVERIFY(nppIsMenuCommandChecked(mainMenu, IDM_VIEW_WRAP));
+		switchToFile(onePath);
+		QVERIFY(!isWrapped());
+		QVERIFY(!nppIsMenuCommandChecked(mainMenu, IDM_VIEW_WRAP));
+		switchToFile(twoPath);
+		QVERIFY(isWrapped());
+		QVERIFY(nppIsMenuCommandChecked(mainMenu, IDM_VIEW_WRAP));
+		QVERIFY(!svp._doWrapByDefault);
+
+		// A session keeps it for each document
+		const QString savedSession = _files.filePath(QStringLiteral("wrapSaved.xml"));
+		send(NPPM_SAVECURRENTSESSION, 0, reinterpret_cast<LPARAM>(savedSession.toStdWString().c_str()));
+		const QByteArray saved = readFile(savedSession);
+		const auto wrapInSession = [&saved](const QString& path)
+		{
+			QXmlStreamReader xml(saved);
+			while (!xml.atEnd())
+			{
+				if (xml.readNext() == QXmlStreamReader::StartElement && xml.name() == u"File" && xml.attributes().value(u"filename") == path)
+					return xml.attributes().value(u"wordWrap").toString();
+			}
+			return QStringLiteral("missing");
+		};
+		QCOMPARE(wrapInSession(twoPath), QStringLiteral("yes"));
+		QCOMPARE(wrapInSession(onePath), QStringLiteral("no"));
+
+		// And gives it back
+		switchToFile(onePath);
+		command(IDM_FILE_CLOSE);
+		switchToFile(twoPath);
+		command(IDM_FILE_CLOSE);
+		const QString session = _files.filePath(QStringLiteral("wrapSession.xml"));
+		const QString fileEntry = QStringLiteral("<File firstVisibleLine=\"0\" startPos=\"0\" endPos=\"0\" selMode=\"0\" lang=\"None (Normal Text)\" encoding=\"-1\" filename=\"%1\" wordWrap=\"%2\" />");
+		writeFile(session, (QStringLiteral("<NotepadPlus><Session activeView=\"0\"><mainView activeIndex=\"1\">") + fileEntry.arg(onePath, QStringLiteral("yes"))
+			+ fileEntry.arg(twoPath, QStringLiteral("no")) + QStringLiteral("</mainView><subView activeIndex=\"0\" /></Session></NotepadPlus>")).toUtf8());
+		send(NPPM_LOADSESSION, 0, reinterpret_cast<LPARAM>(session.toStdWString().c_str()));
+		QCoreApplication::processEvents();
+		QCOMPARE(currentPath(), twoPath);
+		QVERIFY(!isWrapped());
+		switchToFile(onePath);
+		QVERIFY(isWrapped());
+		QVERIFY(nppIsMenuCommandChecked(mainMenu, IDM_VIEW_WRAP));
+
+		// The preference is for the documents opened from now on
+		QWidget* dialog = preferencesAt(QStringLiteral("Editing 1"));
+		QVERIFY(dialog);
+		auto* byDefault = qobject_cast<QAbstractButton*>(nppFindControl(dialog, IDC_CHECK_WORDWRAPBYDEFAULT));
+		QVERIFY(byDefault);
+		QVERIFY(byDefault->isVisible());
+		QVERIFY(!byDefault->isChecked());
+		byDefault->click();
+		QVERIFY(svp._doWrapByDefault);
+		command(IDM_FILE_NEW);
+		QVERIFY(isWrapped());
+		command(IDM_FILE_CLOSE);
+		switchToFile(twoPath);
+		QVERIFY(!isWrapped());
+		byDefault->click();
+		QVERIFY(!svp._doWrapByDefault);
+
+		// Closing the Preferences saves the settings
+		const QString config = _home.path() + QStringLiteral("/.config/notepad++/config.ini");
+		QFile::remove(config);
+		auto* close = qobject_cast<QAbstractButton*>(nppFindControl(dialog, IDC_BUTTON_CLOSE));
+		QVERIFY(close);
+		close->click();
+		QVERIFY(!dialog->isVisible());
+		QVERIFY(QFile::exists(config));
+		QVERIFY(!send(NPPM_INTERNAL_SAVESETTINGS, 0x80)); // nothing else to save
+
+		command(IDM_FILE_CLOSE);
+		switchToFile(onePath);
+		command(IDM_FILE_CLOSE);
+		svp._doWrapByDefault = wrapByDefault;
+	}
+
+	// A pinned document stays in front of the others, and sorting the tabs asks to unpin it first
+	void pinnedTabsKeepTheirPlace()
+	{
+		openWithContent(QStringLiteral("pinA.txt"), "a\n");
+		const QString aPath = currentPath();
+		openWithContent(QStringLiteral("pinB.txt"), "b\n");
+		const QString bPath = currentPath();
+		openWithContent(QStringLiteral("pinC.txt"), "c\n");
+		const QString cPath = currentPath();
+		QTabBar* tabs = tabBarWith(QStringLiteral("pinC.txt"));
+		QVERIFY(tabs);
+
+		auto* pin = qobject_cast<QAbstractButton*>(tabs->tabButton(tabIndexIn(tabs, QStringLiteral("pinC.txt")), QTabBar::LeftSide));
+		QVERIFY(pin);
+		pin->click();
+		QCOMPARE(tabIndexIn(tabs, QStringLiteral("pinC.txt")), 0);
+		QVERIFY(currentBuffer()->isPinned());
+
+		// Moving the tabs keeps the pinned one in front
+		switchToFile(cPath);
+		command(IDM_VIEW_TAB_MOVEFORWARD);
+		QCOMPARE(tabIndexIn(tabs, QStringLiteral("pinC.txt")), 0);
+		const QString second = tabs->tabText(1);
+		send(NPPM_ACTIVATEDOC, send(NPPM_GETCURRENTVIEW), 1);
+		command(IDM_VIEW_TAB_MOVEBACKWARD);
+		QCOMPARE(tabIndexIn(tabs, QStringLiteral("pinC.txt")), 0);
+		QCOMPARE(tabs->tabText(1), second);
+
+		// Sorting from the Windows dialog
+		switchToFile(cPath);
+		const auto sortTabs = [this](int answer)
+		{
+			withWindowsDialog([this, answer](QDialog* dialog, QTableWidget*)
+			{
+				auto* sort = qobject_cast<QAbstractButton*>(nppFindControl(dialog, IDC_WINDOWS_SORT));
+				QVERIFY(sort);
+				answerModalDialog(answer);
+				sort->click();
+			});
+		};
+		sortTabs(IDNO);
+		QCOMPARE(tabIndexIn(tabs, QStringLiteral("pinC.txt")), 0);
+		QVERIFY(currentBuffer()->isPinned());
+		QVERIFY(_asked && _asked->contains(QStringLiteral("pinned")));
+
+		sortTabs(IDYES);
+		switchToFile(cPath);
+		QVERIFY(!currentBuffer()->isPinned());
+		QVERIFY(tabIndexIn(tabs, QStringLiteral("pinA.txt")) < tabIndexIn(tabs, QStringLiteral("pinB.txt")));
+		QVERIFY(tabIndexIn(tabs, QStringLiteral("pinB.txt")) < tabIndexIn(tabs, QStringLiteral("pinC.txt")));
+
+		for (const QString& path : { aPath, bPath, cPath })
+		{
+			switchToFile(path);
+			command(IDM_FILE_CLOSE);
+		}
+	}
+
+	// The Document List shows the same status icons as the tabs, as does the list of the Ctrl+Tab switcher
+	void documentListIconsMatchTabs()
+	{
+		openWithContent(QStringLiteral("iconWatch.txt"), "watch\n");
+		const QString path = currentPath();
+		QTabBar* tabs = tabBarWith(QStringLiteral("iconWatch.txt"));
+		QVERIFY(tabs);
+
+		command(IDM_VIEW_DOCLIST);
+		QTreeWidget* list = nullptr;
+		const QList<QDockWidget*> docks = mainWindow()->findChildren<QDockWidget*>();
+		for (const QDockWidget* dock : docks)
+		{
+			if (auto* tree = dock->findChild<QTreeWidget*>(); tree && tree->headerItem()->text(0) == QStringLiteral("Name"))
+				list = tree;
+		}
+		QVERIFY(list);
+		QTRY_VERIFY(list->isVisible());
+		const auto rowIcon = [list]()
+		{
+			const auto found = list->findItems(QStringLiteral("iconWatch"), Qt::MatchExactly | Qt::MatchRecursive);
+			return found.isEmpty() ? QImage() : found.first()->icon(0).pixmap(16, 16).toImage();
+		};
+		const auto tabIcon = [tabs]() { return tabs->tabIcon(tabIndexIn(tabs, QStringLiteral("iconWatch.txt"))).pixmap(16, 16).toImage(); };
+
+		const QImage saved = tabIcon();
+		QCOMPARE(rowIcon(), saved);
+		command(IDM_VIEW_MONITORING);
+		QVERIFY(currentBuffer()->isMonitoringOn());
+		QVERIFY(tabIcon() != saved);
+		QCOMPARE(rowIcon(), tabIcon());
+
+		// Also when the list is filled again, from the status that the Ctrl+Tab switcher gets too
+		command(IDM_VIEW_TAB_MOVEBACKWARD);
+		QCOMPARE(rowIcon(), tabIcon());
+
+		command(IDM_VIEW_MONITORING);
+		QCOMPARE(rowIcon(), saved);
+		command(IDM_VIEW_DOCLIST);
+		QTRY_VERIFY(!list->isVisible());
+		switchToFile(path);
+		command(IDM_FILE_CLOSE);
+	}
+
+	// A user defined language named as a built-in one takes the name in a session
+	void udlNameBeforeBuiltIn()
+	{
+		const auto buttonIn = [](QWidget* dialog, int id) { return qobject_cast<QAbstractButton*>(nppFindControl(dialog, id)); };
+		command(IDM_LANG_USER_DLG);
+		QWidget* dialog = visibleDialogWith(IDC_LANGNAME_COMBO);
+		QVERIFY(dialog);
+		whileModal([](QWidget* ask)
+		{
+			qobject_cast<QLineEdit*>(nppFindControl(ask, IDC_STRING_EDIT))->setText(QStringLiteral("Batch"));
+			qobject_cast<QAbstractButton*>(nppFindControl(ask, IDOK))->click();
+		}, [&]() { buttonIn(dialog, IDC_ADDNEW_BUTTON)->click(); });
+		QVERIFY(NppParameters::getInstance().getULCFromName(L"Batch"));
+
+		const QString file = _files.filePath(QStringLiteral("sameName.txt"));
+		writeFile(file, "echo\n");
+		const QString session = _files.filePath(QStringLiteral("sameNameSession.xml"));
+		writeFile(session, QStringLiteral("<NotepadPlus><Session activeView=\"0\"><mainView activeIndex=\"0\"><File firstVisibleLine=\"0\" startPos=\"0\" endPos=\"0\" selMode=\"0\" lang=\"Batch\" encoding=\"-1\" filename=\"%1\" /></mainView><subView activeIndex=\"0\" /></Session></NotepadPlus>").arg(file).toUtf8());
+		send(NPPM_LOADSESSION, 0, reinterpret_cast<LPARAM>(session.toStdWString().c_str()));
+		QCoreApplication::processEvents();
+		QCOMPARE(currentPath(), file);
+		QCOMPARE(currentBuffer()->getLangType(), L_USER);
+		QCOMPARE(QString::fromWCharArray(currentBuffer()->getUserDefineLangName()), QStringLiteral("Batch"));
+		command(IDM_FILE_CLOSE);
+
+		auto* languages = qobject_cast<QComboBox*>(nppFindControl(dialog, IDC_LANGNAME_COMBO));
+		QCOMPARE(languages->currentText(), QStringLiteral("Batch"));
+		answerModalDialog(IDYES);
+		buttonIn(dialog, IDC_REMOVELANG_BUTTON)->click();
+		QVERIFY(!NppParameters::getInstance().getULCFromName(L"Batch"));
+		command(IDM_LANG_USER_DLG);
+		QTRY_VERIFY(!dialog->isVisible());
+	}
+
+	// An open document with a user defined language that has a dark and a light variant takes the one of the mode
+	void udlFollowsDarkMode()
+	{
+		openWithContent(QStringLiteral("modes.md"), "# Title\n");
+		const QString path = currentPath();
+		const bool wasDark = NppDarkMode::isEnabled();
+		const QString light = QStringLiteral("Markdown (preinstalled)");
+		const QString dark = QStringLiteral("Markdown (preinstalled dark mode)");
+		const auto udlName = [this]() { return QString::fromWCharArray(currentBuffer()->getUserDefineLangName()); };
+		QCOMPARE(currentBuffer()->getLangType(), L_USER);
+		QCOMPARE(udlName(), wasDark ? dark : light);
+
+		QWidget* dialog = preferencesAt(QStringLiteral("Dark Mode"));
+		QVERIFY(dialog);
+		int modeBefore = 0;
+		for (int id : { IDC_RADIO_DARKMODE_LIGHTMODE, IDC_RADIO_DARKMODE_DARKMODE, IDC_RADIO_DARKMODE_FOLLOWWINDOWS })
+		{
+			auto* radio = qobject_cast<QAbstractButton*>(nppFindControl(dialog, id));
+			if (radio && radio->isChecked())
+				modeBefore = id;
+		}
+		QVERIFY(modeBefore != 0);
+		const auto clickRadio = [dialog](int id)
+		{
+			auto* radio = qobject_cast<QAbstractButton*>(nppFindControl(dialog, id));
+			QVERIFY(radio);
+			radio->click();
+			QCoreApplication::processEvents();
+		};
+		clickRadio(wasDark ? IDC_RADIO_DARKMODE_LIGHTMODE : IDC_RADIO_DARKMODE_DARKMODE);
+		QCOMPARE(NppDarkMode::isEnabled(), !wasDark);
+		QCOMPARE(udlName(), wasDark ? light : dark);
+		clickRadio(modeBefore);
+		QCOMPARE(NppDarkMode::isEnabled(), wasDark);
+		QCOMPARE(udlName(), wasDark ? dark : light);
+		dialog->hide();
+
+		switchToFile(path);
+		command(IDM_FILE_CLOSE);
+	}
+
+	// Trimming the trailing spaces of a selection keeps the lines in view where they were
+	void trimKeepsView()
+	{
+		command(IDM_FILE_NEW);
+		HWND editor = currentEditor();
+		QByteArray text;
+		for (int line = 0; line < 300; ++line)
+			text += "line " + QByteArray::number(line) + "   \n";
+		::SendMessage(editor, SCI_SETTEXT, 0, reinterpret_cast<LPARAM>(text.constData()));
+		::SendMessage(editor, SCI_SETFIRSTVISIBLELINE, 100, 0);
+		const auto lineStart = [editor](int line) { return ::SendMessage(editor, SCI_POSITIONFROMLINE, line, 0); };
+		::SendMessage(editor, SCI_SETSEL, lineStart(110), lineStart(250));
+		::SendMessage(editor, SCI_SETFIRSTVISIBLELINE, 100, 0);
+		QCoreApplication::processEvents();
+
+		command(IDM_EDIT_TRIMTRAILING);
+		QVERIFY(!textOf(editor).contains("line 120   \n"));
+		QVERIFY(textOf(editor).contains("line 10   \n"));
+		QCOMPARE(::SendMessage(editor, SCI_GETFIRSTVISIBLELINE, 0, 0), static_cast<LRESULT>(100));
+
+		::SendMessage(editor, SCI_SETSAVEPOINT, 0, 0);
+		command(IDM_FILE_CLOSE);
+	}
+
+	// Going to the previous result from in front of the first match of a result line goes to the result before it
+	void findResultsPreviousFromLineStart()
+	{
+		openWithContent(QStringLiteral("previous.txt"), "a needle\nneedle b needle\n");
+		const QString path = currentPath();
+		command(IDM_SEARCH_FIND);
+		resetFindOptions();
+		setComboText(IDFINDWHAT, QStringLiteral("needle"));
+		click(IDC_FINDALL_CURRENTFILE);
+		findDialog()->hide();
+
+		ScintillaEditBase* finder = nullptr;
+		const QList<QDockWidget*> docks = mainWindow()->findChildren<QDockWidget*>();
+		for (QDockWidget* dock : docks)
+		{
+			if (auto* editor = dock->findChild<ScintillaEditBase*>(); editor && textOf(editor).startsWith("Search "))
+				finder = editor;
+		}
+		QVERIFY(finder);
+		const QByteArray results = textOf(finder);
+		const QByteArray secondLine = "Line 2: ";
+		const qsizetype start = results.lastIndexOf(secondLine);
+		QVERIFY(start != -1);
+		::SendMessage(finder, SCI_GOTOPOS, start + secondLine.size(), 0);
+
+		command(IDM_SEARCH_GOTOPREVFOUND);
+		const LRESULT position = ::SendMessage(currentEditor(), SCI_GETCURRENTPOS, 0, 0);
+		QCOMPARE(::SendMessage(currentEditor(), SCI_LINEFROMPOSITION, position, 0), static_cast<LRESULT>(0));
+
+		switchToFile(path);
+		command(IDM_FILE_CLOSE);
+	}
+
+	// The Tab key goes from Replace with to the Highlight all box beside Find what
+	void findDialogTabOrder()
+	{
+		command(IDM_SEARCH_REPLACE);
+		QWidget* dialog = findDialog();
+		QVERIFY(dialog);
+		QWidget* replaceWith = nppFindControl(dialog, IDREPLACEWITH);
+		QWidget* highlight = nppFindControl(dialog, IDC_HIGHLIGHT_MODE);
+		QVERIFY(replaceWith && highlight);
+		QWidget* next = replaceWith->nextInFocusChain();
+		while (next && next != highlight && (!next->isVisible() || !(next->focusPolicy() & Qt::TabFocus) || replaceWith->isAncestorOf(next)))
+			next = next->nextInFocusChain();
+		QCOMPARE(next, highlight);
+		dialog->hide();
+	}
+
+	// Lexilla 5.6.0: "_" separates digits in the languages that allow it while C++ keeps "'", and R colours the
+	// words of its sub-style lists
+	void lexillaDigitSeparatorAndRSubStyles()
+	{
+		const auto styleAt = [this](Sci_Position pos) { return ::SendMessage(currentEditor(), SCI_GETSTYLEAT, pos, 0); };
+		const auto colourise = [this]() { ::SendMessage(currentEditor(), SCI_COLOURISE, 0, -1); };
+
+		const std::pair<const char*, LangType> separated[] = { { "digits.cs", L_CS }, { "digits.java", L_JAVA }, { "digits.js", L_JAVASCRIPT }, { "digits.go", L_GOLANG } };
+		for (const auto& [name, langType] : separated)
+		{
+			openWithContent(QString::fromLatin1(name), "x = 1_234_567;\n");
+			QCOMPARE(currentBuffer()->getLangType(), langType);
+			colourise();
+			for (Sci_Position pos = 4; pos < 13; ++pos)
+				QVERIFY2(styleAt(pos) == SCE_C_NUMBER, name);
+			command(IDM_FILE_CLOSE);
+		}
+
+		openWithContent(QStringLiteral("digits.cpp"), "x = 1'234'567;\n");
+		QCOMPARE(currentBuffer()->getLangType(), L_CPP);
+		colourise();
+		for (Sci_Position pos = 4; pos < 13; ++pos)
+			QCOMPARE(styleAt(pos), static_cast<LRESULT>(SCE_C_NUMBER));
+		command(IDM_FILE_CLOSE);
+
+		// ".GlobalEnv" is in the first sub-style list of langs.model.xml, "myVariable" in none
+		openWithContent(QStringLiteral("subStyles.r"), "x <- .GlobalEnv\ny <- myVariable\n");
+		QCOMPARE(currentBuffer()->getLangType(), L_R);
+		colourise();
+		const LRESULT firstSubStyle = ::SendMessage(currentEditor(), SCI_GETSUBSTYLESSTART, SCE_R_IDENTIFIER, 0);
+		QCOMPARE(::SendMessage(currentEditor(), SCI_GETSUBSTYLESLENGTH, SCE_R_IDENTIFIER, 0), static_cast<LRESULT>(8));
+		QCOMPARE(firstSubStyle, static_cast<LRESULT>(128));
+		QCOMPARE(::SendMessage(currentEditor(), SCI_GETSTYLEINDEXAT, 5, 0), firstSubStyle); // SCI_GETSTYLEAT is a signed char
+		const LRESULT secondLine = ::SendMessage(currentEditor(), SCI_POSITIONFROMLINE, 1, 0);
+		QCOMPARE(styleAt(secondLine + 5), static_cast<LRESULT>(SCE_R_IDENTIFIER));
+		command(IDM_FILE_CLOSE);
+	}
+
+	// After an exception, the modified documents are saved in a folder of their own. This renames them, so it comes last.
+	void emergencySavesModifiedDocuments()
+	{
+		command(IDM_FILE_NEW);
+		::SendMessage(currentEditor(), SCI_SETTEXT, 0, reinterpret_cast<LPARAM>("rescue me"));
+		const QString folder = _files.filePath(QStringLiteral("Notepad++_RECOVERY_20261211_120000"));
+		QVERIFY(_npp->emergency(folder.toStdWString().c_str()));
+		const QStringList dumps = QDir(folder).entryList({ QStringLiteral("File*.dump") }, QDir::Files);
+		QVERIFY(!dumps.isEmpty());
+		bool isRescued = false;
+		for (const QString& dump : dumps)
+		{
+			QVERIFY2(QRegularExpression(QStringLiteral("^File\\d{4}(_utf8)?\\.dump$")).match(dump).hasMatch(), qPrintable(dump));
+			isRescued = isRescued || readFile(QDir(folder).filePath(dump)) == "rescue me";
+		}
+		QVERIFY(isRescued);
+		command(IDM_FILE_CLOSE);
 	}
 
 	// Last, as it ends the application

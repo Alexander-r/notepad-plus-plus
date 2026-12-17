@@ -19,6 +19,7 @@
 
 #include <QKeySequence>
 
+#include <cwchar>
 #include <string>
 #include <vector>
 
@@ -29,12 +30,13 @@
 #include "Common.h"
 #include "menuCmdID.h"
 
-constexpr int menuItemStrLenMax = 64 + 64;	// Add 64 "units" more for being compatible to the current localization file. See:
-											// https://github.com/notepad-plus-plus/notepad-plus-plus/issues/13556#issuecomment-1518197329
+// Add 64 "units" more for being compatible to the current localization file. See:
+// https://github.com/notepad-plus-plus/notepad-plus-plus/issues/13556#issuecomment-1518197329
+inline constexpr int menuItemStrLenMax = 64 + 64;
 
 class NppParameters;
 
-void getKeyStrFromVal(UCHAR keyVal, std::string & str);
+void getKeyStrFromVal(UCHAR keyVal, std::wstring& str);
 void getNameStrFromCmd(DWORD cmd, std::wstring & str);
 static size_t keyTranslate(size_t keyIn) {
 	switch (keyIn) {
@@ -80,11 +82,11 @@ public:
 		_keyCombo._key = 0;
 	}
 
-	Shortcut(const char* name, bool isCtrl, bool isAlt, bool isShift, UCHAR key) : _canModifyName(false) {
+	Shortcut(const wchar_t* name, bool isCtrl, bool isAlt, bool isShift, UCHAR key) : _canModifyName(false) {
 		if (name) {
 			setName(name);
 		} else {
-			setName("");
+			setName(L"");
 		}
 		_keyCombo._isCtrl = isCtrl;
 		_keyCombo._isAlt = isAlt;
@@ -112,7 +114,7 @@ public:
 		return *this;
 	}
 	friend inline bool operator==(const Shortcut & a, const Shortcut & b) {
-		return ((strcmp(a.getMenuName(), b.getMenuName()) == 0) && 
+		return ((std::wcscmp(a.getMenuName(), b.getMenuName()) == 0) &&
 			(a._keyCombo._isCtrl == b._keyCombo._isCtrl) && 
 			(a._keyCombo._isAlt == b._keyCombo._isAlt) && 
 			(a._keyCombo._isShift == b._keyCombo._isShift) && 
@@ -149,20 +151,20 @@ public:
 		return (_keyCombo._key != 0);
 	}
 
-	virtual std::string toString() const;					//the hotkey part
+	virtual std::wstring toString() const; // the hotkey part
 	const KeyCombo & getKeyCombo() const {
 		return _keyCombo;
 	}
 
-	const char* getName() const {
+	const wchar_t* getName() const {
 		return _name.c_str();
 	}
 
-	const char* getMenuName() const {
+	const wchar_t* getMenuName() const {
 		return _menuName.c_str();
 	}
 
-	void setName(const char* menuName, const char* shortcutName = NULL);
+	void setName(const wchar_t* menuName, const wchar_t* shortcutName = nullptr);
 
 	void clear(){
 		_keyCombo._isCtrl = false;
@@ -175,8 +177,8 @@ public:
 protected :
 	KeyCombo _keyCombo;
 	bool _canModifyName = false;
-	std::string _name;		//normal name is plain text (for display purposes)
-	std::string _menuName;	//menu name has ampersands for quick keys
+	std::wstring _name; // normal name is plain text (for display purposes)
+	std::wstring _menuName; // menu name has ampersands for quick keys
 	HWND _hParent = nullptr;
 
 	// Whether the parent knows another command using this key combination
@@ -187,11 +189,11 @@ protected :
 class CommandShortcut : public Shortcut {
 public:
 	CommandShortcut(const Shortcut& sc, long id, bool isDuplicated = false) : Shortcut(sc), _id(id) {
-		_shortcutName = string2wstring(getName(), CP_UTF8);
+		_shortcutName = getName();
 		if (isDuplicated) _nth = 1;
 	}
 
-	CommandShortcut& operator = (const Shortcut& sct);
+	bool assign(const Shortcut& sct);
 	void setCategoryFromMenu(HMENU hMenu);
 	unsigned long getID() const { return _id; }
 	void setID(unsigned long id) { _id = id;}
@@ -237,8 +239,8 @@ public:
 	bool isEnabled() const override;
 	size_t getSize() const;
 
-	std::string toString() const override;
-	std::string toString(size_t index) const;
+	std::wstring toString() const override;
+	std::wstring toString(size_t index) const;
 
 	int doDialog() override;
 
@@ -323,23 +325,24 @@ private:
 class PluginCmdShortcut : public CommandShortcut {
 //friend class NppParameters;
 public:
-	PluginCmdShortcut(const Shortcut& sc, int id, const char*moduleName, unsigned short internalID) :
-		CommandShortcut(sc, id), _id(id), _moduleName(moduleName), _internalID(internalID) {}
+	PluginCmdShortcut(const Shortcut& sc, int id, const std::wstring& moduleName, unsigned short internalID)
+		: CommandShortcut(sc, id), _moduleName(moduleName), _internalID(internalID)
+	{}
+
 	bool isValid() const override {
 		if (!Shortcut::isValid())
 			return false;
-		if ((!_moduleName[0]) || (_internalID == -1))
+		if (_moduleName.empty() || (_internalID == -1))
 			return false;
 		return true;
 	}
-	const char* getModuleName() const { return _moduleName.c_str(); }
-	int getInternalID() const { return _internalID; }
-	unsigned long getID() const { return _id; }
 
-private :
-	unsigned long _id;
-	std::string _moduleName;
-	int _internalID;
+	const wchar_t* getModuleName() const { return _moduleName.c_str(); }
+	int getInternalID() const { return _internalID; }
+
+private:
+	std::wstring _moduleName;
+	int _internalID = -1;
 };
 
 class Accelerator { //Handles accelerator keys for Notepad++ menu, including custom commands
@@ -375,5 +378,5 @@ private:
 	HWND _hMenuParent = nullptr;
 	std::vector<HWND> _vScintillas;
 
-	void updateMenuItemByID(const ScintillaKeyMap& skm, int id);
+	void updateMenuItemByID(const ScintillaKeyMap& skm, int id) const;
 };

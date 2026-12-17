@@ -16,6 +16,7 @@
 
 
 #include <QApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QEvent>
 #include <QMessageBox>
@@ -242,22 +243,22 @@ const wchar_t FLAG_PLUGIN_MESSAGE[] = L"-pluginMessage=";
 const wchar_t FLAG_MONITOR_FILES[] = L"-monitor";
 const wchar_t FLAG_MONITORING_MODE[] = L"-monitoringMode";
 
-void doException(Notepad_plus_Window & notepad_plus_plus)
+static void doException(Notepad_plus_Window& notepad_plus_plus, const QDateTime& excTime)
 {
-	QMessageBox::critical(Notepad_plus_Window::gNppHWND, QStringLiteral("Recovery initiating"), QStringLiteral("Notepad++ will attempt to save any unsaved data. However, data loss is very likely."));
+	QMessageBox::information(Notepad_plus_Window::gNppHWND, QStringLiteral("Notepad++ Recovery initiating"), QStringLiteral("Notepad++ will attempt to save any unsaved data.\nHowever, data loss is very likely."));
 
 	std::wstring emergencySavedDir = QDir::tempPath().toStdWString();
-	pathAppend(emergencySavedDir, L"Notepad++ RECOV");
+	pathAppend(emergencySavedDir, excTime.toString(QStringLiteral("'Notepad++_RECOVERY_'yyyyMMdd_HHmmss")).toStdWString());
 
-	bool res = notepad_plus_plus.emergency(emergencySavedDir);
+	bool res = notepad_plus_plus.emergency(emergencySavedDir.c_str());
 	if (res)
 	{
-		std::wstring displayText = L"Notepad++ was able to successfully recover some unsaved documents, or nothing to be saved could be found.\nYou can find the results at :\n";
-		displayText += emergencySavedDir;
-		QMessageBox::information(Notepad_plus_Window::gNppHWND, QStringLiteral("Recovery success"), QString::fromStdWString(displayText));
+		std::wstring displayText = emergencySavedDir;
+		displayText += L"/\n\nNotepad++ was able to successfully recover some unsaved documents to the destination above, or nothing to be saved could be found.";
+		QMessageBox::information(Notepad_plus_Window::gNppHWND, QStringLiteral("Notepad++ Recovery success"), QString::fromStdWString(displayText));
 	}
 	else
-		QMessageBox::critical(Notepad_plus_Window::gNppHWND, QStringLiteral("Recovery failure"), QStringLiteral("Unfortunately, Notepad++ was not able to save your work. We are sorry for any lost data."));
+		QMessageBox::critical(Notepad_plus_Window::gNppHWND, QStringLiteral("Notepad++ Recovery failure"), QStringLiteral("Unfortunately, Notepad++ was not able to save your work. We are sorry for any data lost."));
 }
 
 // Looks for -z arguments and strips command line arguments following those, if any
@@ -378,8 +379,8 @@ int main(int argc, char* argv[])
 
 	// getNumberFromParam should be run at the end, to not consuming the other params
 	cmdLineParams._line2go = getNumberFromParam('n', params, isParamePresent);
-    cmdLineParams._column2go = getNumberFromParam('c', params, isParamePresent);
-    cmdLineParams._pos2go = getNumberFromParam('p', params, isParamePresent);
+	cmdLineParams._column2go = getNumberFromParam('c', params, isParamePresent);
+	cmdLineParams._pos2go = getNumberFromParam('p', params, isParamePresent);
 	cmdLineParams._point.x = static_cast<LONG>(getNumberFromParam('x', params, cmdLineParams._isPointXValid));
 	cmdLineParams._point.y = static_cast<LONG>(getNumberFromParam('y', params, cmdLineParams._isPointYValid));
 
@@ -462,7 +463,7 @@ int main(int argc, char* argv[])
 	}
 
 	std::wstring quotFileNames = L"";
-    // tell the running instance the FULL path to the new files to load
+	// tell the running instance the FULL path to the new files to load
 	size_t nbFilesToOpen = params.size();
 
 	for (size_t i = 0; i < nbFilesToOpen; ++i)
@@ -481,6 +482,7 @@ int main(int argc, char* argv[])
 	//Only after loading all the file paths set the working directory
 	QDir::setCurrent(QString::fromStdWString(NppParameters::getInstance().getNppPath()));	//force working directory to path of module, preventing lock
 
+	// While using Explorer context menu "Edit with Notepad++" to open files into an existing Notepad++ instance
 	if ((!isMultiInst) && (!TheFirstOne))
 	{
 		std::vector<NppInstanceMessage> messages;
@@ -524,23 +526,31 @@ int main(int argc, char* argv[])
 	}
 	catch (int i)
 	{
-		QMessageBox::critical(Notepad_plus_Window::gNppHWND, QStringLiteral("Int Exception"), QStringLiteral("God Damned Exception:%1").arg(i));
-		doException(notepad_plus_plus);
+		const QDateTime excTime = QDateTime::currentDateTime();
+		exitCode = i;
+		QMessageBox::critical(Notepad_plus_Window::gNppHWND, QStringLiteral("Notepad++ Int Exception"), QStringLiteral("God Damned Exception: %1").arg(i));
+		doException(notepad_plus_plus, excTime);
 	}
-	catch (std::runtime_error & ex)
+	catch (std::runtime_error& ex)
 	{
-		QMessageBox::critical(Notepad_plus_Window::gNppHWND, QStringLiteral("Runtime Exception"), QString::fromUtf8(ex.what()));
-		doException(notepad_plus_plus);
+		const QDateTime excTime = QDateTime::currentDateTime();
+		exitCode = EXIT_FAILURE;
+		QMessageBox::critical(Notepad_plus_Window::gNppHWND, QStringLiteral("Notepad++ Runtime Exception"), QString::fromUtf8(ex.what()));
+		doException(notepad_plus_plus, excTime);
 	}
-	catch (std::exception & ex)
+	catch (std::exception& ex)
 	{
-		QMessageBox::critical(Notepad_plus_Window::gNppHWND, QStringLiteral("General Exception"), QString::fromUtf8(ex.what()));
-		doException(notepad_plus_plus);
+		const QDateTime excTime = QDateTime::currentDateTime();
+		exitCode = EXIT_FAILURE;
+		QMessageBox::critical(Notepad_plus_Window::gNppHWND, QStringLiteral("Notepad++ General Exception"), QString::fromUtf8(ex.what()));
+		doException(notepad_plus_plus, excTime);
 	}
 	catch (...) // this shouldn't ever have to happen
 	{
-		QMessageBox::critical(Notepad_plus_Window::gNppHWND, QStringLiteral("Unknown Exception"), QStringLiteral("An exception that we did not yet found its name is just caught"));
-		doException(notepad_plus_plus);
+		const QDateTime excTime = QDateTime::currentDateTime();
+		exitCode = EXIT_FAILURE;
+		QMessageBox::critical(Notepad_plus_Window::gNppHWND, QStringLiteral("Notepad++ Unknown Exception"), QStringLiteral("An exception that we did not yet found its name is just caught!"));
+		doException(notepad_plus_plus, excTime);
 	}
 
 	return exitCode;

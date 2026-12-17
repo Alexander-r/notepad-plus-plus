@@ -55,9 +55,8 @@
 #include "Parameters.h"
 #include "ScintillaEditView.h"
 #include "localization.h"
-#include "menuCmdID.h"
 
-static constexpr int blockSize = 128 * 1024 + 4;
+static constexpr size_t blockSize = 128 * 1024 + 4;
 static constexpr int CR = 0x0D;
 static constexpr int LF = 0x0A;
 
@@ -66,7 +65,7 @@ long Buffer::_recentTagCtr = 0;
 // Invalid characters for a file name
 // Refer: https://docs.microsoft.com/en-us/windows/desktop/FileIO/naming-a-file
 // Including 'tab' and 'return/new line' characters
-const wchar_t* fileNameInvalidChars = L"\\/:*?\"<>|\t\r\n";
+static constexpr const wchar_t* fileNameInvalidChars = L"\\/:*?\"<>|\t\r\n";
 
 namespace // anonymous
 {
@@ -140,6 +139,9 @@ Buffer::Buffer(FileManager * pManager, BufferID id, Document doc, DocFileStatus 
 
 	if (nppParamInst.getNativeLangSpeaker()->isRTL() && nppParamInst.getNativeLangSpeaker()->isEditZoneRTL())
 		_isRTL = true;
+
+	// default word wrap, except for a large file: due to the performance issue, the Word Wrap feature will be disabled
+	_isWordWrap = nppParamInst.getSVP()._doWrapByDefault && !(isLargeFile && nppParamInst.getNppGUI()._largeFileRestriction._deactivateWordWrap);
 }
 
 
@@ -893,6 +895,18 @@ void FileManager::closeBuffer(BufferID id, const ScintillaEditView* identifier)
 }
 
 
+void FileManager::releaseAllDocuments()
+{
+	// documents still shown in a view are freed when that view is destroyed
+	for (Buffer* buf : _buffers)
+	{
+		_pscratchTilla->execute(SCI_RELEASEDOCUMENT, 0, buf->_doc);
+		buf->_doc = 0;
+	}
+	_pscratchTilla->execute(SCI_RELEASEDOCUMENT, 0, _scratchDocDefault);
+}
+
+
 // backupFileName is sentinel of backup mode: if it's not NULL, then we use it (load it). Otherwise we use filename
 BufferID FileManager::loadFile(const wchar_t* filename, Document doc, int encoding, const wchar_t* backupFileName, FILETIME fileNameTimestamp)
 {
@@ -931,16 +945,6 @@ BufferID FileManager::loadFile(const wchar_t* filename, Document doc, int encodi
 	bool isLargeFile = false;
 	if (nppGui._largeFileRestriction._isEnabled)
 		isLargeFile = fileSize >= nppGui._largeFileRestriction._largeFileSizeDefInByte;
-
-	// Due to the performance issue, the Word Wrap feature will be disabled if it's ON
-	if (isLargeFile && nppGui._largeFileRestriction._deactivateWordWrap)
-	{
-		bool isWrap = _pNotepadPlus->_pEditView->isWrap();
-		if (isWrap)
-		{
-			_pNotepadPlus->command(IDM_VIEW_WRAP);
-		}
-	}
 
 	bool ownDoc = false;
 	if (!doc)

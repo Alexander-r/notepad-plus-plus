@@ -32,15 +32,6 @@
 #include "TabBar.h"
 #include "resource.h"
 
-enum ImgIdx
-{
-	SAVED_IMG_INDEX,
-	UNSAVED_IMG_INDEX,
-	REDONLY_IMG_INDEX,
-	REDONLYSYS_IMG_INDEX,
-	MONITORING_IMG_INDEX,
-};
-
 static constexpr int docTabIconIDs[] = { IDI_SAVED_ICON, IDI_UNSAVED_ICON, IDI_READONLY_ICON, IDI_READONLYSYS_ICON, IDI_MONITORING_ICON };
 static constexpr int docTabIconIDs_darkMode[] = { IDI_SAVED_DM_ICON, IDI_UNSAVED_DM_ICON, IDI_READONLY_DM_ICON, IDI_READONLYSYS_DM_ICON, IDI_MONITORING_DM_ICON };
 static constexpr int docTabIconIDs_alt[] = { IDI_SAVED_ALT_ICON, IDI_UNSAVED_ALT_ICON, IDI_READONLY_ALT_ICON, IDI_READONLYSYS_ALT_ICON, IDI_MONITORING_ICON };
@@ -186,13 +177,7 @@ void DocTabView::bufferUpdated(const Buffer* buffer, int mask)
 
 	if (mask & BufferChangeReadonly || mask & BufferChangeDirty)
 	{
-		int image = buffer->isDirty() ? UNSAVED_IMG_INDEX : SAVED_IMG_INDEX;
-		if (buffer->isMonitoringOn())
-			image = MONITORING_IMG_INDEX;
-		else if (buffer->getFileReadOnly())
-			image = REDONLYSYS_IMG_INDEX;
-		else if (buffer->getUserReadOnly())
-			image = REDONLY_IMG_INDEX;
+		const int image = buffer->getIconStatusIdx();
 
 		if (_iconSetChoice < _iconSets.size())
 			tabs()->setTabIcon(index, _iconSets[_iconSetChoice].icon(image));

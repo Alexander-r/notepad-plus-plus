@@ -100,7 +100,7 @@ struct SortTaskListPred final
 		_views[SUB_VIEW] = &s;
 	}
 
-	bool operator()(const TaskLstFnStatus &l, const TaskLstFnStatus &r) const {
+	bool operator()(const OpenedDocInfo &l, const OpenedDocInfo &r) const {
 		BufferID lID = _views[l._iView]->getBufferByIndex(l._docIndex);
 		BufferID rID = _views[r._iView]->getBufferByIndex(r._docIndex);
 		Buffer * bufL = MainFileManager.getBufferByID(lID);
@@ -260,6 +260,7 @@ LRESULT Notepad_plus::process(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPa
 		{
 			checkMenuItem(IDM_LANG_USER_DLG, false);
 			_toolBar.setCheck(IDM_LANG_USER_DLG, false);
+			::SendMessage(hwnd, NPPM_INTERNAL_SAVESETTINGS, SAVESETTINGS_UDL, 0);
 			return TRUE;
 		}
 
@@ -1061,10 +1062,10 @@ LRESULT Notepad_plus::process(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPa
 
 			if (lParam != 0)
 			{
-				for (size_t idx = 0; idx < tli->_tlfsLst.size(); ++idx)
+				for (size_t idx = 0; idx < tli->_openedDocInfoList.size(); ++idx)
 				{
-					if (tli->_tlfsLst[idx]._iView == currentView() &&
-						tli->_tlfsLst[idx]._docIndex == _pDocTab->getCurrentTabIndex())
+					if (tli->_openedDocInfoList[idx]._iView == currentView() &&
+						tli->_openedDocInfoList[idx]._docIndex == _pDocTab->getCurrentTabIndex())
 					{
 						tli->_currentIndex = static_cast<int>(idx);
 						break;
@@ -1076,14 +1077,14 @@ LRESULT Notepad_plus::process(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPa
 			if (nppParam.getNppGUI()._styleMRU)
 			{
 				tli->_currentIndex = 0;
-				std::sort(tli->_tlfsLst.begin(),tli->_tlfsLst.end(),SortTaskListPred(_mainDocTab,_subDocTab));
+				std::sort(tli->_openedDocInfoList.begin(),tli->_openedDocInfoList.end(),SortTaskListPred(_mainDocTab,_subDocTab));
 			}
 			else
 			{
-				for (size_t idx = 0; idx < tli->_tlfsLst.size(); ++idx)
+				for (size_t idx = 0; idx < tli->_openedDocInfoList.size(); ++idx)
 				{
-					if (tli->_tlfsLst[idx]._iView == currentView() &&
-					    tli->_tlfsLst[idx]._docIndex == _pDocTab->getCurrentTabIndex())
+					if (tli->_openedDocInfoList[idx]._iView == currentView() &&
+					    tli->_openedDocInfoList[idx]._docIndex == _pDocTab->getCurrentTabIndex())
 					{
 						tli->_currentIndex = static_cast<int>(idx);
 						break;
@@ -3809,6 +3810,26 @@ LRESULT Notepad_plus::process(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPa
 			return TRUE;
 		}
 
+		case NPPM_INTERNAL_SAVESETTINGS:
+		{
+			const int mask = SAVESETTINGS_PREFERENCES | SAVESETTINGS_UDL;
+			if (((wParam & mask) == 0) || ((wParam & ~mask) != 0))
+				return FALSE;
+
+			if ((wParam & SAVESETTINGS_PREFERENCES) != 0) // Preferences saving
+			{
+				saveGUIParams();
+				nppParam.saveConfig_xml();
+			}
+
+			if ((wParam & SAVESETTINGS_UDL) != 0) // UDL saving
+			{
+				saveUserDefineLangs();
+			}
+
+			return TRUE;
+		}
+
 		default:
 		{
 			if (message == WDN_NOTIFY)
@@ -3863,17 +3884,41 @@ LRESULT Notepad_plus::process(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPa
 						if (nmdlg->nItems != _pDocTab->nbItem())	//sanity check, if mismatch just abort
 							break;
 
+						bool askedRemovePinned = false;
+
 						//Collect all buffers
 						std::vector<BufferID> tempBufs;
 						for (unsigned int i = 0; i < nmdlg->nItems; ++i)
 						{
-							tempBufs.push_back(_pDocTab->getBufferByIndex(i));
+							BufferID buf = _pDocTab->getBufferByIndex(i);
+							if (buf->isPinned())
+							{
+								if (!askedRemovePinned)
+								{
+									askedRemovePinned = true;
+
+									if (_nativeLangSpeaker.messageBox("UnPin2Sort",
+										_pPublicInterface->getHSelf(),
+										L"Cannot sort pinned files. Unpin all pinned files firstly?",
+										L"Sort tabs question",
+										MB_YESNO | MB_ICONQUESTION) == IDNO)
+									{
+										return TRUE;
+									}
+								}
+
+								//Unpin the buffer
+								buf->setPinned(false);
+							}
+							tempBufs.push_back(buf);
 						}
 						//Reset buffers
 						for (unsigned int i = 0; i < nmdlg->nItems; ++i)
 						{
 							_pDocTab->setBuffer(i, tempBufs[nmdlg->Items[i]]);
 						}
+						if (askedRemovePinned)
+							_pDocTab->refresh(); // which tabs show their pin depends on this
 						activateBuffer(_pDocTab->getBufferByIndex(_pDocTab->getCurrentTabIndex()), currentView());
 
 						::SendMessage(_pDocTab->getHParent(), NPPM_INTERNAL_DOCORDERCHANGED, 0, _pDocTab->getCurrentTabIndex());

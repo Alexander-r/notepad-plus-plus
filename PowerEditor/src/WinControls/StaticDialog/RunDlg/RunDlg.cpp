@@ -306,8 +306,8 @@ void RunDlg::onSave()
 			nppInsertSeparatorAt(hRunMenu, posBase - 1);
 
 		theUserCmds.push_back(uc);
-		runMenu.push_back(MenuItemUnit(cmdID, string2wstring(uc.getName(), CP_UTF8)));
-		nppInsertMenuItemAt(hRunMenu, posBase + nbTopLevelItem, cmdID, string2wstring(uc.getMenuName(), CP_UTF8), _hParent);
+		runMenu.emplace_back(cmdID, uc.getName());
+		nppInsertMenuItemAt(hRunMenu, posBase + nbTopLevelItem, cmdID, uc.getMenuName(), _hParent);
 
 		if (nbTopLevelItem == 0)
 		{

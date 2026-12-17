@@ -801,7 +801,7 @@ BOOL Notepad_plus::notify(SCNotification *notification)
 						return TRUE;
 					}
 					// Another application's window cannot be identified here, so this is always a new instance
-					docOpenInNewInstance(isInCtrlStat?TransferClone:TransferMove, p.x, p.y);
+					docOpenInNewInstance(isInCtrlStat?TransferClone:TransferMove, &p);
 				}
 			}
 

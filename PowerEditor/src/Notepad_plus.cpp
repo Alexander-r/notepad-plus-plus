@@ -124,7 +124,6 @@ using namespace std;
 
 chrono::steady_clock::duration g_pluginsLoadingTime{};
 
-enum tb_stat {tb_saved, tb_unsaved, tb_ro, tb_monitored};
 #define DIR_LEFT true
 #define DIR_RIGHT false
 
@@ -454,8 +453,8 @@ LRESULT Notepad_plus::init(HWND hwnd)
 	_mainEditView.execute(SCI_SETCARETLINEVISIBLEALWAYS, true);
 	_subEditView.execute(SCI_SETCARETLINEVISIBLEALWAYS, true);
 
-	_mainEditView.wrap(svp._doWrap);
-	_subEditView.wrap(svp._doWrap);
+	_mainEditView.wrap(svp._doWrapByDefault);
+	_subEditView.wrap(svp._doWrapByDefault);
 
 	::SendMessage(hwnd, NPPM_INTERNAL_EDGEMULTISETSIZE, 0, 0);
 
@@ -1030,6 +1029,8 @@ void Notepad_plus::killAllChildren()
 
     _mainDocTab.destroy();
     _subDocTab.destroy();
+
+	MainFileManager.releaseAllDocuments(); // must be done before destroying the Scintilla views
 
 	_mainEditView.destroy();
     _subEditView.destroy();
@@ -1805,6 +1806,7 @@ void Notepad_plus::doTrim(trimOp whichPart)
 	auto mainSelCaretPos = _pEditView->execute(SCI_GETCURRENTPOS);
 	bool isEntireDoc = (mainSelAnchor == mainSelCaretPos);
 	auto docLength = _pEditView->execute(SCI_GETLENGTH);
+	auto firstVisibleLine = _pEditView->execute(SCI_GETFIRSTVISIBLELINE);
 
 	// block selection is not supported
 	if ((_pEditView->execute(SCI_GETSELECTIONMODE) == SC_SEL_RECTANGLE) || (_pEditView->execute(SCI_GETSELECTIONMODE) == SC_SEL_THIN))
@@ -1828,6 +1830,7 @@ void Notepad_plus::doTrim(trimOp whichPart)
 		_pEditView->execute(SCI_SETSEL, startPos, endPos);
 	}
 	_findReplaceDlg.processAll(ProcessReplaceAll, &env, isEntireDoc);
+	_pEditView->execute(SCI_SETFIRSTVISIBLELINE, firstVisibleLine); // keep the view, replacing in a selection scrolls to it
 
 	// restore original selection if nothing has changed
 	if (!isEntireDoc && (docLength == _pEditView->execute(SCI_GETLENGTH)))
@@ -4982,10 +4985,10 @@ bool Notepad_plus::removeBufferFromView(BufferID id, int whichOne)
 				// After closing a file choose the file to activate based on MRU list and not just last file in the list.
 				TaskListInfo taskListInfo;
 				::SendMessage(_pPublicInterface->getHSelf(), WM_GETTASKLISTINFO, reinterpret_cast<WPARAM>(&taskListInfo), 0);
-				size_t i, n = taskListInfo._tlfsLst.size();
+				size_t i, n = taskListInfo._openedDocInfoList.size();
 				for (i = 0; i < n; i++)
 				{
-					const TaskLstFnStatus& tfs = taskListInfo._tlfsLst[i];
+					const OpenedDocInfo& tfs = taskListInfo._openedDocInfoList[i];
 					if (tfs._iView != whichOne || tfs._bufID == id)
 						continue;
 					toActivate = tfs._docIndex >= active ? tfs._docIndex - 1 : tfs._docIndex;
@@ -5087,7 +5090,7 @@ void Notepad_plus::undockUserDlg()
     (ScintillaEditView::getUserDefineDlg())->display();
 }
 
-void Notepad_plus::docOpenInNewInstance(FileTransferMode mode, int x, int y)
+void Notepad_plus::docOpenInNewInstance(FileTransferMode mode, const POINT* pos)
 {
 	BufferID bufferID = _pEditView->getCurrentBufferID();
 	Buffer * buf = MainFileManager.getBufferByID(bufferID);
@@ -5099,16 +5102,12 @@ void Notepad_plus::docOpenInNewInstance(FileTransferMode mode, int x, int y)
 	cmdLine += L"\"";
 	cmdLine += L" \"$(FULL_CURRENT_PATH)\" -multiInst -nosession";
 
-	if (x)
+	if (pos)
 	{
 		cmdLine += L" -x";
-		cmdLine += to_wstring(x);
-	}
-
-	if (y)
-	{
+		cmdLine += to_wstring(pos->x);
 		cmdLine += L" -y";
-		cmdLine += to_wstring(y);
+		cmdLine += to_wstring(pos->y);
 	}
 
 	LangType lt = buf->getLangType();
@@ -5917,7 +5916,7 @@ bool Notepad_plus::addCurrentMacro()
 	NppParameters& nppParams = NppParameters::getInstance();
 	vector<MacroShortcut> & theMacros = nppParams.getMacroList();
 
-	int nbMacro = static_cast<int32_t>(theMacros.size());
+	const int nbMacro = static_cast<int>(theMacros.size());
 	
 	DynamicMenu& macroMenu = nppParams.getMacroMenuItems();
 	int nbTopLevelItem = macroMenu.getTopLevelItemNumber();
@@ -5933,19 +5932,19 @@ bool Notepad_plus::addCurrentMacro()
 		{
 			nppInsertSeparatorAt(hMacroMenu, posBase - 1);	//no separator yet, add one
 
-            // Insert the separator and modify/delete command
+			// Insert the separator and modify/delete command
 			nppInsertSeparatorAt(hMacroMenu, posBase + nbTopLevelItem + 1);
 
 			NativeLangSpeaker *pNativeLangSpeaker = nppParams.getNativeLangSpeaker();
-			wstring nativeLangShortcutMapperMacro = pNativeLangSpeaker->getNativeLangMenuString(IDM_SETTING_SHORTCUT_MAPPER_MACRO);
-			if (nativeLangShortcutMapperMacro == L"")
+			std::wstring nativeLangShortcutMapperMacro = pNativeLangSpeaker->getNativeLangMenuString(IDM_SETTING_SHORTCUT_MAPPER_MACRO);
+			if (nativeLangShortcutMapperMacro.empty())
 				nativeLangShortcutMapperMacro = macroMenu.getLastCmdLabel();
 
 			nppInsertMenuItemAt(hMacroMenu, posBase + nbTopLevelItem + 2, IDM_SETTING_SHORTCUT_MAPPER_MACRO, nativeLangShortcutMapperMacro, _pPublicInterface->getHSelf());
-        }
+		}
 		theMacros.push_back(ms);
-		macroMenu.push_back(MenuItemUnit(cmdID, string2wstring(ms.getName(), CP_UTF8)));
-		nppInsertMenuItemAt(hMacroMenu, posBase + nbTopLevelItem, cmdID, string2wstring(ms.getMenuName(), CP_UTF8), _pPublicInterface->getHSelf());
+		macroMenu.emplace_back(cmdID, ms.getName());
+		nppInsertMenuItemAt(hMacroMenu, posBase + nbTopLevelItem, cmdID, ms.getMenuName(), _pPublicInterface->getHSelf());
 		_accelerator.updateShortcuts();
 		nppParams.setShortcutDirty();
 		return true;
@@ -5978,10 +5977,10 @@ bool Notepad_plus::switchToFile(BufferID id)
 	return false;
 }
 
-void Notepad_plus::getTaskListInfo(TaskListInfo *tli)
+void Notepad_plus::getTaskListInfo(TaskListInfo* tli)
 {
-	int currentNbDoc = static_cast<int32_t>(_pDocTab->nbItem());
-	int nonCurrentNbDoc = static_cast<int32_t>(_pNonDocTab->nbItem());
+	const int currentNbDoc = static_cast<int>(_pDocTab->nbItem());
+	int nonCurrentNbDoc = static_cast<int>(_pNonDocTab->nbItem());
 
 	tli->_currentIndex = 0;
 
@@ -5991,19 +5990,17 @@ void Notepad_plus::getTaskListInfo(TaskListInfo *tli)
 	for (int i = 0 ; i < currentNbDoc ; ++i)
 	{
 		BufferID bufID = _pDocTab->getBufferByIndex(i);
-		Buffer * b = MainFileManager.getBufferByID(bufID);
-		int status = b->isMonitoringOn()?tb_monitored:(b->isReadOnly()?tb_ro:(b->isDirty()?tb_unsaved:tb_saved));
-		tli->_tlfsLst.push_back(TaskLstFnStatus(currentView(), i, b->getFullPathName(), status, (void *)bufID, b->getDocColorId()));
+		const Buffer* b = FileManager::getBufferByID(bufID);
+		tli->_openedDocInfoList.emplace_back(currentView(), i, b->getFullPathName(), b->getIconStatusIdx(), bufID, b->getDocColorId());
 	}
+
 	for (int i = 0 ; i < nonCurrentNbDoc ; ++i)
 	{
 		BufferID bufID = _pNonDocTab->getBufferByIndex(i);
-		Buffer * b = MainFileManager.getBufferByID(bufID);
-		int status = b->isMonitoringOn()?tb_monitored:(b->isReadOnly()?tb_ro:(b->isDirty()?tb_unsaved:tb_saved));
-		tli->_tlfsLst.push_back(TaskLstFnStatus(otherView(), i, b->getFullPathName(), status, (void *)bufID, b->getDocColorId()));
+		const Buffer* b = FileManager::getBufferByID(bufID);
+		tli->_openedDocInfoList.emplace_back(otherView(), i, b->getFullPathName(), b->getIconStatusIdx(), bufID, b->getDocColorId());
 	}
 }
-
 
 bool Notepad_plus::goToPreviousIndicator(int indicID2Search, bool isWrap) const
 {
@@ -6580,6 +6577,7 @@ void Notepad_plus::getCurrentOpenedFiles(Session & session, bool includeUntitled
 			sfi._isMonitoring = buf->isMonitoringOn();
 			sfi._individualTabColour = docTab[k]->getIndividualTabColourId(static_cast<int>(i));
 			sfi._isRTL = buf->isRTL();
+			sfi._isWordWrap = buf->isWordWrap();
 
 			_invisibleEditView.execute(SCI_SETDOCPOINTER, 0, buf->getDocument());
 
@@ -6604,32 +6602,39 @@ void Notepad_plus::getCurrentOpenedFiles(Session & session, bool includeUntitled
 	_invisibleEditView.execute(SCI_SETDOCPOINTER, 0, oldDoc);
 }
 
-//ONLY CALL IN CASE OF EMERGENCY: EXCEPTION
-//This function is destructive
-bool Notepad_plus::emergency(const wstring& emergencySavedDir)
+// ONLY CALL IN CASE OF EMERGENCY: EXCEPTION
+// This function is destructive
+bool Notepad_plus::emergency(const wchar_t* emergencySavedDir)
 {
-    QDir().mkpath(QString::fromStdWString(emergencySavedDir));
-	return dumpFiles(emergencySavedDir.c_str(), L"File");
+	if (QDir().mkpath(QString::fromWCharArray(emergencySavedDir)))
+		return dumpFiles(emergencySavedDir, L"File");
+	else
+		return false;
 }
 
-bool Notepad_plus::dumpFiles(const wchar_t * outdir, const wchar_t * fileprefix)
+bool Notepad_plus::dumpFiles(const wchar_t* outdir, const wchar_t* fileprefix)
 {
-	//start dumping unsaved files to recovery directory
+	// start dumping unsaved files to recovery directory
 	bool somethingsaved = false;
 	bool somedirty = false;
 
-	//rescue primary
+	// rescue primary
 	for (size_t i = 0; i < MainFileManager.getNbBuffers(); ++i)
 	{
-		Buffer * docbuf = MainFileManager.getBufferByIndex(i);
-		if (!docbuf->isDirty())	//skip saved documents
+		Buffer* docbuf = MainFileManager.getBufferByIndex(i);
+		if (!docbuf->isDirty()) // skip saved documents
 			continue;
 		else
 			somedirty = true;
 
-		const wchar_t * unitext = (docbuf->getUnicodeMode() != uni8Bit)?L"_utf8":L"";
+		ULARGE_INTEGER minBytesRequested;
+		minBytesRequested.QuadPart = docbuf->docLength();
+		if (!isEnoughFreeDiskSpace(outdir, minBytesRequested, false))
+			break; // cannot proceed, not enough free space on the outdir disk!
+
+		const wchar_t* unitext = (docbuf->getUnicodeMode() != uni8Bit) ? L"_utf8" : L"";
 		wchar_t number[16]{};
-		swprintf(number, 16, L"%03d", static_cast<int>(i));
+		swprintf(number, 16, L"%04d", static_cast<int>(i));
 		wstring savePath = outdir;
 		pathAppend(savePath, wstring(fileprefix) + number + unitext + L".dump");
 
@@ -7011,6 +7016,10 @@ void Notepad_plus::notifyBufferActivated(BufferID bufid, int view)
 		_pDocMap->setSyntaxHiliting();
 	}
 
+	// the menu and the toolbar follow the word wrap of the current document
+	checkMenuItem(IDM_VIEW_WRAP, _pEditView->isWrap());
+	_toolBar.setCheck(IDM_VIEW_WRAP, _pEditView->isWrap());
+
 	if (_pFuncList && (!_pFuncList->isClosed()) && _pFuncList->isVisible())
 	{
 		_pFuncList->reload();
@@ -7303,19 +7312,22 @@ int Notepad_plus::getLangFromMenuName(const wchar_t * langName)
 {
 	int	id	= 0;
 
-	for ( int i = IDM_LANG_C; i <= IDM_LANG_USER; ++i )
+	// Issue #18755: UserDefinedLanguage name-match should take priority over a built-in language (like UDL-extension gets priority over builtin-extension)
+	//	(that way, a user can have a UDL named,for example, `PowerShell`, and when a file is loaded from the session, it will pick the UDL, not the built-in)
+	//	Thus, the UDL loop should be before builtin language loop.
+	for (int i = IDM_LANG_USER + 1; i <= IDM_LANG_USER_LIMIT; ++i)
 		if (nppMenuCommandText(_mainMenuHandle, i) == langName)
 		{
-			id	= i;
+			id = i;
 			break;
 		}
 
 	if ( id == 0 )
 	{
-		for ( int i = IDM_LANG_USER + 1; i <= IDM_LANG_USER_LIMIT; ++i )
+		for (int i = IDM_LANG_C; i <= IDM_LANG_USER; ++i)
 			if (nppMenuCommandText(_mainMenuHandle, i) == langName)
 			{
-				id	= i;
+				id = i;
 				break;
 			}
 	}
@@ -7394,6 +7406,9 @@ bool Notepad_plus::reloadLang()
 	updateCommandShortcuts();
 
 	_accelerator.updateFullMenu();
+
+	// The menu updates above clear the Encoding marks: set them again
+	checkUnicodeMenuItems();
 
 	_scintaccelerator.updateKeys();
 
@@ -8686,6 +8701,24 @@ void Notepad_plus::refreshDarkMode(bool resetStyle)
 	{
 		NppParameters& nppParams = NppParameters::getInstance();
 
+		// Re-pick the UDL for already-open documents: a User Defined Language with
+		// separate dark/light mode variants is otherwise only re-selected when the
+		// file is closed and reopened, not when the mode is switched (issue #18388).
+		for (size_t i = 0; i < MainFileManager.getNbBuffers(); ++i)
+		{
+			Buffer* buf = MainFileManager.getBufferByIndex(i);
+			if (buf->getLangType() == L_USER)
+			{
+				const wchar_t* ext = PathFindExtension(buf->getFullPathName());
+				if (*ext == L'.')
+				{
+					const wchar_t* langName = nppParams.getUserDefinedLangNameFromExt(ext + 1, buf->getFileName());
+					if (langName && wcscmp(langName, buf->getUserDefineLangName()) != 0)
+						buf->setLangType(L_USER, langName);
+				}
+			}
+		}
+
 		refreshDarkModeControls();
 
 		ThemeSwitcher& themeSwitcher = nppParams.getThemeSwitcher();
@@ -9143,7 +9176,7 @@ void Notepad_plus::updateCommandShortcuts()
 				shortcutName = menuName;
 		}
 
-		csc.setName(wstring2string(menuName, CP_UTF8).c_str(), wstring2string(shortcutName, CP_UTF8).c_str());
+		csc.setName(menuName.c_str(), shortcutName.c_str());
 
 		csc.setCategoryFromMenu(_mainMenuHandle);
 	}
