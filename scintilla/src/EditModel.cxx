@@ -56,6 +56,23 @@
 using namespace Scintilla;
 using namespace Scintilla::Internal;
 
+void InlineHints::MoveForInsertion(Sci::Position position, Sci::Position length) noexcept {
+	for (InlineHint &hint : hints) {
+		if (hint.position > position || (hint.position == position && hint.isAfterText))
+			hint.position += length;
+	}
+}
+
+void InlineHints::MoveForDeletion(Sci::Position position, Sci::Position length) {
+	std::erase_if(hints, [position, length](const InlineHint &hint) noexcept {
+		return hint.position > position && hint.position < position + length;
+	});
+	for (InlineHint &hint : hints) {
+		if (hint.position > position)
+			hint.position -= length;
+	}
+}
+
 void ModelState::RememberSelectionForUndo(int index, const Selection &sel) {
 	historyForUndo.indexCurrent = index;
 	historyForUndo.ssCurrent = sel.ToString();

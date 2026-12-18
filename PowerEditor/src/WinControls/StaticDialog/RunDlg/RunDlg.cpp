@@ -38,6 +38,9 @@
 #include "CustomFileDialog.h"
 #include "Notepad_plus_msgs.h"
 #include "NppDarkMode.h"
+#ifdef _WIN32
+#include "NppWindows.h"
+#endif
 #include "NppMenu.h"
 #include "Parameters.h"
 #include "RunDlg_rc.h"
@@ -76,6 +79,11 @@ namespace
 // $VAR and ${VAR} from the environment. $(VAR) belongs to expandNppEnvironmentStrs().
 wstring expandEnvironmentStrs(const wstring& text)
 {
+#ifdef _WIN32
+	wstring expanded = text;
+	expandEnv(expanded); // %VAR% too
+	return expanded;
+#else
 	static const QRegularExpression variable(QStringLiteral(R"(\$(?:\{(\w+)\}|(\w+)))"));
 	const QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
 
@@ -93,6 +101,7 @@ wstring expandEnvironmentStrs(const wstring& text)
 	}
 	result += source.mid(last);
 	return result.toStdWString();
+#endif
 }
 
 int whichVar(const std::wstring& str)
@@ -177,12 +186,15 @@ bool Command::run(HWND hWnd, const wchar_t* cwd)
 	if (program.size() >= 2 && program.startsWith(u'"') && program.endsWith(u'"'))
 		program = program.mid(1, program.size() - 2);
 
+	bool isLaunched = false;
+	QString failure;
+#ifdef _WIN32
+	isLaunched = nppShellOpen(program, QString::fromStdWString(args2Exec), QString::fromStdWString(cwd2Exec), &failure);
+#else
 	// As with ShellExecute's "open": a program runs, and a document or a link goes to its default application
 	const QFileInfo info(program);
 	const bool isProgram = (info.isFile() && info.isExecutable()) || !QStandardPaths::findExecutable(program).isEmpty();
 
-	bool isLaunched = false;
-	QString failure;
 	if (isProgram)
 	{
 		QProcess process;
@@ -202,6 +214,7 @@ bool Command::run(HWND hWnd, const wchar_t* cwd)
 	{
 		failure = QStringLiteral("The program was not found.");
 	}
+#endif
 
 	if (!isLaunched)
 	{

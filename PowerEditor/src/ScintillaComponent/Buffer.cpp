@@ -1435,7 +1435,7 @@ SavingStatus FileManager::saveBuffer(BufferID id, const wchar_t* filename, bool 
 	if (getFreeSpaceSuccessful)
 	{
 		int64_t fileSize = buffer->getFileLength();
-		if (fileSize >= 0 && lstrcmp(fullpath.c_str(), currentBufFilePath) == 0) // if file to save does exist, and it's an operation "Save" but not "Save As"
+		if (fileSize >= 0 && isSameFileName(fullpath.c_str(), currentBufFilePath)) // if file to save does exist, and it's an operation "Save" but not "Save As"
 		{
 			// if file exists and the operation "Save" but not "Save As", its current length should be considered as part of free room space since the file itself will be overrrided 
 			freeBytesForUser.QuadPart += fileSize;
@@ -2269,7 +2269,7 @@ BufferID FileManager::getBufferFromName(const wchar_t* name)
 {
 	for (auto buf : _buffers)
 	{
-		if (std::wcscmp(name, buf->getFullPathName()) == 0) // file names are case-sensitive here
+		if (isSameFileName(name, buf->getFullPathName()))
 		{
 			if (!(buf->_referees.empty()) && buf->_referees[0]->isVisible())
 			{

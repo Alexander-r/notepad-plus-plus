@@ -535,9 +535,14 @@ bool ProjectPanel::buildTreeFrom(const NppXml::Element& projectRoot, HTREEITEM h
 		{
 			std::wstring strValue = string2wstring(NppXml::attribute(childNode, "name"));
 
+#ifdef _WIN32
+			// A workspace written elsewhere
+			std::replace(strValue.begin(), strValue.end(), L'/', nppPathSep);
+#else
 			// A workspace written on Windows, and not a Windows absolute path
 			if (strValue.find(L'/') == wstring::npos && (strValue.length() < 2 || strValue[1] != L':'))
 				std::replace(strValue.begin(), strValue.end(), L'\\', nppPathSep);
+#endif
 
 			const std::wstring fullPath = getAbsoluteFilePath(strValue.c_str());
 
@@ -1045,7 +1050,7 @@ void ProjectPanel::recursiveAddFilesFrom(const wchar_t *folderPath, HTREEITEM hT
 	const QFileInfoList files = folder.entryInfoList(QDir::Files | QDir::Hidden | QDir::System);
 	for (const QFileInfo& file : files)
 	{
-		_fullPathStrs.push_back(std::make_unique<std::wstring>(file.absoluteFilePath().toStdWString()));
+		_fullPathStrs.push_back(std::make_unique<std::wstring>(nativePath(file.absoluteFilePath())));
 		auto lParamPathFileStr = reinterpret_cast<LPARAM>(_fullPathStrs.back().get());
 		_treeView.addItem(file.fileName().toStdWString().c_str(), hTreeItem, INDEX_LEAF, lParamPathFileStr);
 	}

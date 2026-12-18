@@ -112,7 +112,11 @@ void DebugInfoDlg::buildDebugInfo()
 	_debugInfoStr += L"Built with: GCC ";
 	_debugInfoStr += wmc.char2wchar(__VERSION__, CP_ACP);
 	_debugInfoStr += L"\r\n";
-#elif !defined(_MSC_VER)
+#elif defined(_MSC_VER)
+	_debugInfoStr += L"Built with: Visual C++ ";
+	_debugInfoStr += std::to_wstring(_MSC_VER);
+	_debugInfoStr += L"\r\n";
+#else
 	_debugInfoStr += L"Built with: (unknown)\r\n";
 #endif
 
@@ -140,7 +144,7 @@ void DebugInfoDlg::buildDebugInfo()
 
 	// Binary path
 	_debugInfoStr += L"Path: ";
-	_debugInfoStr += QCoreApplication::applicationFilePath().toStdWString();
+	_debugInfoStr += nativePath(QCoreApplication::applicationFilePath());
 	_debugInfoStr += L"\r\n";
 
 	// Command line as specified for program launch

@@ -343,6 +343,13 @@ private slots:
 				QVERIFY(QFile::copy(QStringLiteral(NPP_PLUGINS_TEST_DATA "/hunspell/") + QLatin1String(file), hunspellDir + u'/' + QLatin1String(file)));
 		}
 
+		// No language server that happens to be installed: the Language Client has tests of its own
+		{
+			const QString configDir = _home.path() + QStringLiteral("/.config/notepad++/plugins/Config");
+			QVERIFY(QDir().mkpath(configDir));
+			QVERIFY(writeFile(configDir + QStringLiteral("/LanguageClient.json"), "{ \"servers\": [] }"));
+		}
+
 		if (_hasUserIni)
 		{
 			const QString configDir = _home.path() + QStringLiteral("/.config/notepad++/plugins/Config");

@@ -27,15 +27,30 @@ using LPNMHDR = NMHDR*; // WM_NOTIFY's header, of NppMessages.h
 #endif
 
 // The exports of the plugin. Everything else stays inside it, as in a DLL.
+#ifndef _WIN32
 #define __declspec(ignored) __attribute__((visibility("default")))
+#endif
 
-// For a DllMain, which nothing calls: see ../README.md
+// For a DllMain, which nothing calls: see ../README.md. On Windows something would, so there it has another name.
+#ifdef _WIN32
+#define DllMain nppCompatDllMain
+#endif
+#undef APIENTRY
 #define APIENTRY
 using LPVOID = void*;
 inline constexpr DWORD DLL_PROCESS_DETACH = 0;
 inline constexpr DWORD DLL_PROCESS_ATTACH = 1;
 inline constexpr DWORD DLL_THREAD_ATTACH = 2;
 inline constexpr DWORD DLL_THREAD_DETACH = 3;
+
+// The start of a function that runs when the plugin's library is loaded, and of one that runs when it is unloaded
+#ifdef _MSC_VER
+#define NPP_COMPAT_ON_LOAD(name) static void name(); static const struct name##_caller { name##_caller() { name(); } } name##_call; static void name()
+#define NPP_COMPAT_ON_UNLOAD(name) static void name(); static const struct name##_caller { name##_caller() {} ~name##_caller() { name(); } } name##_call; static void name()
+#else
+#define NPP_COMPAT_ON_LOAD(name) __attribute__((constructor)) static void name()
+#define NPP_COMPAT_ON_UNLOAD(name) __attribute__((destructor)) static void name()
+#endif
 
 constexpr WORD MAKEWORD(BYTE low, BYTE high) { return static_cast<WORD>(low | (static_cast<WORD>(high) << 8)); }
 constexpr BYTE LOBYTE(WORD value) { return static_cast<BYTE>(value & 0xFF); }
@@ -55,6 +70,7 @@ inline int lstrcmpiA(const char* a, const char* b)
 	return _stricmp(a, b);
 }
 
+#ifndef _WIN32
 // The CRT's itoa, which glibc does not have
 inline char* itoa(int value, char* buffer, int radix)
 {
@@ -76,6 +92,7 @@ inline char* itoa(int value, char* buffer, int radix)
 	*out = '\0';
 	return buffer;
 }
+#endif
 
 // Memory that a plugin hands around as on Windows. Nothing moves it, so locking gives the memory itself.
 using HGLOBAL = void*;
@@ -101,7 +118,7 @@ DWORD GetModuleFileName(HMODULE module, wchar_t* fileName, DWORD size);
 
 // A wide printf format of Windows for glibc's wide printf, where "%s" and "%c" take narrow strings and characters unless
 // written "%ls" and "%lc", while on Windows they take wide ones. "%S" and "%C", Windows' narrow ones, become "%s" and "%c",
-// and MSVC's lengths "%I64d", "%I32d" and "%Id" become "%lld", "%d" and "%zd".
+// and MSVC's lengths "%I64d", "%I32d" and "%Id" become "%lld", "%d" and "%zd". On Windows "%S" becomes "%hs".
 std::wstring nppCompatWideFormat(const wchar_t* format);
 
 // INI files, as Windows reads and writes them: sections and keys whatever their case, values without the spaces and

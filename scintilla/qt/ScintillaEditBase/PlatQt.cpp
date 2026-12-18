@@ -56,7 +56,12 @@ const char *CharacterSetID(CharacterSet characterSet)
 		//case CharacterSet::Ansi:
 		//	return "";
 	case CharacterSet::Default:
+#ifdef Q_OS_WIN
+		// Notepad++ Qt port: text of no code page is in that of the system, as Scintilla draws it on Windows
+		return "System";
+#else
 		return "ISO 8859-1";
+#endif
 	case CharacterSet::Baltic:
 		return "ISO 8859-13";
 	case CharacterSet::ChineseBig5:
@@ -96,7 +101,11 @@ const char *CharacterSetID(CharacterSet characterSet)
 	case CharacterSet::Iso8859_15:
 		return "ISO 8859-15";
 	default:
+#ifdef Q_OS_WIN
+		return "System"; // Notepad++ Qt port: as for Default
+#else
 		return "ISO 8859-1";
+#endif
 	}
 }
 

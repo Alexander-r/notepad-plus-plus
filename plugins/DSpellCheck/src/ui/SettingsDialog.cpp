@@ -305,7 +305,7 @@ void SimpleSettingsTab::on_reset_path_clicked() {
   if (m_settings.data.active_speller_lib_id == SpellerId::aspell || m_h_hunspell_path_type->currentIndex() == 0)
     m_h_lib_path->setText(qstr(path));
   else
-    m_h_system_path->setText(QStringLiteral("/usr/share/hunspell")); // where the system's dictionaries are
+    m_h_system_path->setText(qstr(get_default_system_hunspell_path())); // where the system's dictionaries are
 }
 
 void SimpleSettingsTab::on_browse_clicked() {
@@ -313,7 +313,12 @@ void SimpleSettingsTab::on_browse_clicked() {
   case SpellerId::aspell: {
     // A library of Aspell, in place of GetOpenFileName with *.dll
     const QString file = QFileDialog::getOpenFileName(_hSelf, QString(), m_h_lib_path->text(),
-                                                      qstr(rc_str(IDS_ASPELL_LIBRARY)) + QStringLiteral(" (*.so *.so.*)"));
+                                                      qstr(rc_str(IDS_ASPELL_LIBRARY)) +
+#ifdef _WIN32
+                                                      QStringLiteral(" (*.dll)"));
+#else
+                                                      QStringLiteral(" (*.so *.so.*)"));
+#endif
     if (!file.isEmpty())
       m_h_lib_path->setText(file);
   }

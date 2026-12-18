@@ -43,6 +43,7 @@
 #include "FindReplaceDlg.h"
 #include "GoToLineDlg.h"
 #include "Notepad_plus_msgs.h"
+#include "NppFileChanges.h"
 #include "NppMenu.h"
 #include "NppConstants.h"
 #include "Parameters.h"
@@ -426,6 +427,8 @@ private:
 	ScintillaAccelerator _scintaccelerator;
 
 	PluginsManager _pluginsManager;
+
+	std::unique_ptr<NppFileChanges> _fileChanges; // for "Update silently"
     ButtonDlg _restoreButton;
 
 	bool _isFileOpening = false;
@@ -530,6 +533,8 @@ private:
 	void syncCentralArea();
 	void dropFiles(const std::vector<std::wstring>& droppedPaths);
 	void checkModifiedDocument(bool bCheckOnlyCurrentBuffer);
+	void followFileChanges(); // while it is set to update silently
+	bool updateSilently(Buffer* buffer, const QString& path);
 
     void getMainClientRect(RECT & rc) const;
 	void staticCheckMenuAndTB() const;

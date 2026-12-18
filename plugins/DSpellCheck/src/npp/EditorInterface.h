@@ -14,7 +14,9 @@
 
 #pragma once
 
+#ifndef NOMINMAX // Qt port: the build has it on Windows
 #define NOMINMAX
+#endif
 #include "common/Utility.h"
 #include "plugin/Constants.h"
 

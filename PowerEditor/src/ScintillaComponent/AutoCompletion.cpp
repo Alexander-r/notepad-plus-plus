@@ -564,6 +564,22 @@ static bool isAllowedBeforePath(wchar_t c)
 
 static bool getRawPath(const std::wstring& input, std::wstring &rawPath_out)
 {
+#ifdef _WIN32
+	// Try to find a path in the given input.
+	// Algorithm: look for a colon. The colon must be preceded by an alphabetic character.
+	// The alphabetic character must, in turn, be preceded by nothing, or by whitespace, or by
+	// a quotation mark.
+	const size_t lastOccurrence = input.rfind(L':');
+	if (lastOccurrence == std::wstring::npos || lastOccurrence == 0)
+		return false;
+	if (!std::isalpha(input[lastOccurrence - 1], getSysLocale()))
+		return false;
+	if (lastOccurrence >= 2 && !isAllowedBeforePath(input[lastOccurrence - 2]))
+		return false;
+
+	rawPath_out = input.substr(lastOccurrence - 1);
+	return true;
+#else
 	// Try to find a path in the given input.
 	// Algorithm: look for the last slash, or ~/ for the home folder, that is preceded by nothing, by whitespace, or by
 	// a quotation mark or bracket. That is where the path starts, so that it may have spaces in it further on.
@@ -577,6 +593,7 @@ static bool getRawPath(const std::wstring& input, std::wstring &rawPath_out)
 		}
 	}
 	return false;
+#endif
 }
 
 // What the shell makes of ~/ at the start, as the file system does not know it

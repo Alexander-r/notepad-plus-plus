@@ -75,6 +75,9 @@
 #include "FileInterface.h"
 #include "NppConstants.h"
 #include "NppElevation.h"
+#ifdef _WIN32
+#include "NppWindows.h"
+#endif
 #include "Utf8.h"
 #include "WindowsCodePages.h"
 #include "sha-256.h"
@@ -173,9 +176,14 @@ std::string getFileContent(const wchar_t* file2read, bool* pbFailed)
 	return wholeFileContent;
 }
 
+wstring nativePath(const QString& path)
+{
+	return toW(QDir::toNativeSeparators(path));
+}
+
 wstring relativeFilePathToFullFilePath(const wchar_t *relativeFilePath)
 {
-	return toW(QDir::cleanPath(QDir::current().absoluteFilePath(toQ(relativeFilePath))));
+	return nativePath(QDir::cleanPath(QDir::current().absoluteFilePath(toQ(relativeFilePath))));
 }
 
 
@@ -1365,7 +1373,21 @@ bool isWin32NamespacePrefixedFileName(const wchar_t* szFileName)
 // Only length is a limit here. The reserved device names and characters of Win32 are legal in POSIX names.
 bool isUnsupportedFileName(const wstring& fileName)
 {
-	return fileName.empty() || fileName.size() >= MAX_PATH;
+	if (fileName.empty() || fileName.size() >= MAX_PATH)
+		return true;
+
+#ifdef _WIN32
+	// Characters that no file name can have. It can be a path, or have wildcards, so those are let through.
+	if (fileName.back() == L' ' || std::any_of(fileName.begin(), fileName.end(), [](wchar_t c) { return c <= 31 || std::wcschr(L"<>\"|", c); }))
+		return true;
+
+	// The names of devices
+	const QString name = QFileInfo(toQ(fileName)).fileName();
+	static const QRegularExpression device(QStringLiteral("^(con|prn|aux|nul|com[1-9]|lpt[1-9])\\.?$"), QRegularExpression::CaseInsensitiveOption);
+	return device.match(name).hasMatch();
+#else
+	return false;
+#endif
 }
 
 bool isUnsupportedFileName(const wchar_t* szFileName)
@@ -1374,10 +1396,29 @@ bool isUnsupportedFileName(const wchar_t* szFileName)
 	return isUnsupportedFileName(fileName);
 }
 
-// UNC paths do not exist on this platform
+bool isSameFileName(const wchar_t* a, const wchar_t* b)
+{
+#ifdef _WIN32
+	return QString::fromWCharArray(a).compare(QString::fromWCharArray(b), Qt::CaseInsensitive) == 0;
+#else
+	return std::wcscmp(a, b) == 0;
+#endif
+}
+
+// A path of another computer, which exist on Windows only
 bool isUncPath([[maybe_unused]] const std::wstring& path)
 {
+#ifdef _WIN32
+	if (path.starts_with(L"\\\\?\\") || path.starts_with(L"//?/"))
+	{
+		const std::wstring rest = path.substr(4);
+		return _wcsnicmp(rest.c_str(), L"UNC\\", 4) == 0 || _wcsnicmp(rest.c_str(), L"UNC/", 4) == 0;
+	}
+	const auto isSep = [](wchar_t c) { return c == L'\\' || c == L'/'; };
+	return path.size() >= 2 && isSep(path[0]) && isSep(path[1]);
+#else
 	return false;
+#endif
 }
 
 bool isUncFileUrl(const std::wstring& url)
@@ -1389,6 +1430,14 @@ bool isUncFileUrl(const std::wstring& url)
 	const size_t hostStart = 7; // after "file://"
 	const size_t hostEnd = url.find_first_of(L"/\\", hostStart);
 	const std::wstring host = (hostEnd == std::wstring::npos) ? url.substr(hostStart) : url.substr(hostStart, hostEnd - hostStart);
+
+#ifdef _WIN32
+	// file:////host/file, and the drive of file://C:/file, which some write
+	if (host.empty())
+		return url.size() > hostStart + 1 && (url[hostStart + 1] == L'/' || url[hostStart + 1] == L'\\');
+	if (host.size() == 2 && (host[1] == L':' || host[1] == L'|'))
+		return false;
+#endif
 
 	if (host.empty() || host == L".")
 		return false;
@@ -1828,8 +1877,8 @@ void expandEnv(wstring& path2Expand)
 	}
 	result += text.mid(last);
 
-	if (result == u'~' || result.startsWith(QStringLiteral("~/")))
-		result.replace(0, 1, QDir::homePath());
+	if (result == u'~' || result.startsWith(QStringLiteral("~/")) || result.startsWith(QStringLiteral("~") + QDir::separator()))
+		result.replace(0, 1, QDir::toNativeSeparators(QDir::homePath()));
 
 	path2Expand = toW(result);
 }
@@ -1843,6 +1892,9 @@ bool openWithDesktop(const std::wstring& target)
 
 std::wstring findTerminal()
 {
+#ifdef _WIN32
+	return toW(qEnvironmentVariable("ComSpec", QStringLiteral("cmd.exe")));
+#else
 	const QString chosen = qEnvironmentVariable("TERMINAL");
 	if (!chosen.isEmpty())
 		return toW(chosen);
@@ -1855,6 +1907,18 @@ std::wstring findTerminal()
 			return toW(path);
 	}
 	return L"xterm";
+#endif
+}
+
+std::wstring findPowerShell()
+{
+	if (!QStandardPaths::findExecutable(QStringLiteral("pwsh")).isEmpty())
+		return L"pwsh";
+#ifdef _WIN32
+	return L"powershell";
+#else
+	return {};
+#endif
 }
 
 HRESULT openInExplorerAndSelect(const wchar_t* path)
@@ -1864,6 +1928,9 @@ HRESULT openInExplorerAndSelect(const wchar_t* path)
 	if (!info.exists())
 		return static_cast<HRESULT>(ERROR_FILE_NOT_FOUND);
 
+#ifdef _WIN32
+	return nppShowInExplorer(info.absoluteFilePath()) ? 0 : static_cast<HRESULT>(EIO);
+#else
 	// org.freedesktop.FileManager1 selects the item in file managers that implement it, and the
 	// fallback opens the containing folder.
 	const QString uri = QUrl::fromLocalFile(info.absoluteFilePath()).toString();
@@ -1878,5 +1945,6 @@ HRESULT openInExplorerAndSelect(const wchar_t* path)
 
 	const QString folder = info.isDir() ? info.absoluteFilePath() : info.absolutePath();
 	return QDesktopServices::openUrl(QUrl::fromLocalFile(folder)) ? 0 : static_cast<HRESULT>(EIO);
+#endif
 }
 

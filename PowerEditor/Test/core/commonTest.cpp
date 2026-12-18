@@ -69,6 +69,26 @@ private slots:
 		QCOMPARE(pathRemoveFileSpec(p), wstring(L""));
 	}
 
+	void pathsOfTheSystem()
+	{
+		// Qt always gives slashes, and paths kept as std::wstring have the system's separators
+		const std::wstring path = nativePath(QStringLiteral("/folder/a file.txt"));
+#ifdef _WIN32
+		QCOMPARE(path, std::wstring(L"\\folder\\a file.txt"));
+		QCOMPARE(std::wstring(PathFindFileName(L"C:/folder\\a.txt")), std::wstring(L"a.txt"));
+		QCOMPARE(std::wstring(PathFindFileName(L"C:\\folder/a.txt")), std::wstring(L"a.txt"));
+		QVERIFY(isSameFileName(L"C:\\Folder\\A.txt", L"c:\\folder\\a.TXT"));
+		QVERIFY(isUncPath(L"\\\\server\\share\\a.txt"));
+		QVERIFY(isUnsupportedFileName(std::wstring(L"C:\\folder\\nul")));
+#else
+		QCOMPARE(path, std::wstring(L"/folder/a file.txt"));
+		QVERIFY(!isSameFileName(L"/folder/A.txt", L"/folder/a.txt"));
+		QVERIFY(!isUncPath(L"//folder/a.txt"));
+		QVERIFY(!isUnsupportedFileName(std::wstring(L"/folder/nul")));
+#endif
+		QVERIFY(isSameFileName(path.c_str(), path.c_str()));
+	}
+
 	void fileExistence()
 	{
 		QTemporaryDir dir;

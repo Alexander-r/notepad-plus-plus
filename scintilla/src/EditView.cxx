@@ -447,6 +447,61 @@ void LayoutSegments(IPositionCache *pCache,
 * Copy the given @a line and its styles from the document into local arrays.
 * Also determine the x position at which each character starts.
 */
+// Notepad++ Qt port: the hints of a line, with their widths, which have a little space around and within them
+constexpr XYPOSITION inlineHintMargin = 2;
+constexpr XYPOSITION inlineHintPadding = 3;
+
+namespace {
+
+std::vector<LineLayout::PlacedHint> InlineHintsOf(const EditModel &model, Surface *surface, const ViewStyle &vstyle, Sci::Line line) {
+	std::vector<LineLayout::PlacedHint> placed;
+	const std::vector<InlineHint> &hints = model.inlineHints.hints;
+	const size_t style = static_cast<size_t>(model.inlineHints.style);
+	if (hints.empty() || !vstyle.showsInlineHints || style >= vstyle.styles.size())
+		return placed;
+	const Sci::Position lineStart = model.pdoc->LineStart(line);
+	const Sci::Position lineEnd = model.pdoc->LineEnd(line);
+	const Font *font = vstyle.styles[style].font.get();
+	for (auto hint = std::upper_bound(hints.begin(), hints.end(), lineStart, [](Sci::Position position, const InlineHint &one) noexcept { return position < one.position; });
+		hint != hints.end() && hint->position <= lineEnd; ++hint) {
+		const int index = static_cast<int>(hint->position - lineStart);
+		if (!placed.empty() && placed.back().index == index)
+			placed.back().text += " " + hint->text;
+		else
+			placed.push_back({ index, hint->text, 0 });
+	}
+	for (LineLayout::PlacedHint &hint : placed)
+		hint.width = std::ceil(surface->WidthText(font, hint.text)) + 2 * (inlineHintMargin + inlineHintPadding);
+	return placed;
+}
+
+bool SameInlineHints(const std::vector<LineLayout::PlacedHint> &a, const std::vector<LineLayout::PlacedHint> &b) noexcept {
+	return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const LineLayout::PlacedHint &one, const LineLayout::PlacedHint &other) noexcept {
+		return one.index == other.index && one.width == other.width && one.text == other.text;
+	});
+}
+
+void DrawInlineHints(Surface *surface, const EditModel &model, const ViewStyle &vsDraw, const LineLayout *ll, int xStart, PRectangle rcLine, int subLine) {
+	if (ll->inlineHints.empty())
+		return;
+	const Style &style = vsDraw.styles[model.inlineHints.style];
+	const int start = ll->LineStart(subLine);
+	const int end = ll->LineStart(subLine + 1);
+	for (const LineLayout::PlacedHint &hint : ll->inlineHints) {
+		if (hint.index <= start || hint.index > end)	// The space is at the end of the text before it
+			continue;
+		const XYPOSITION right = xStart + ll->GetWidth(hint.index, start);
+		PRectangle rcHint(right - hint.width + inlineHintMargin, rcLine.top + 1, right - inlineHintMargin, rcLine.bottom - 1);
+		if (rcHint.right < rcLine.left || rcHint.left > rcLine.right)
+			continue;
+		surface->AlphaRectangle(rcHint, 3, FillStroke(style.back));
+		rcHint.left += inlineHintPadding;
+		surface->DrawTextTransparent(rcHint, style.font.get(), rcLine.top + vsDraw.maxAscent, hint.text, style.fore);
+	}
+}
+
+}
+
 void EditView::LayoutLine(const EditModel &model, Surface *surface, const ViewStyle &vstyle, LineLayout *ll, int width, bool callerMultiThreaded) {
 	if (!ll)
 		return;
@@ -458,6 +513,13 @@ void EditView::LayoutLine(const EditModel &model, Surface *surface, const ViewSt
 	// Hard to cope when too narrow, so just assume there is space
 	constexpr int minimumWidth = 20;
 	width = std::max(width, minimumWidth);
+
+	std::vector<LineLayout::PlacedHint> inlineHints;	// Notepad++ Qt port
+	if (ll->validity <= LineLayout::ValidLevel::checkTextAndStyle) {
+		inlineHints = InlineHintsOf(model, surface, vstyle, line);
+		if (!SameInlineHints(inlineHints, ll->inlineHints))
+			ll->validity = LineLayout::ValidLevel::invalid;
+	}
 
 	if (ll->validity == LineLayout::ValidLevel::checkTextAndStyle) {
 		Sci::Position lineLength = posLineEnd - posLineStart;
@@ -493,6 +555,7 @@ void EditView::LayoutLine(const EditModel &model, Surface *surface, const ViewSt
 	if (ll->validity == LineLayout::ValidLevel::invalid) {
 		ll->widthLine = LineLayout::wrapWidthInfinite;
 		ll->lines = 1;
+		ll->inlineHints.clear();
 		if (vstyle.edgeState == EdgeVisualStyle::Background) {
 			Sci::Position edgePosition = model.pdoc->FindColumn(line, vstyle.theEdge.column);
 			if (edgePosition >= posLineStart) {
@@ -571,6 +634,8 @@ void EditView::LayoutLine(const EditModel &model, Surface *surface, const ViewSt
 
 		// Accumulate absolute positions from relative positions within segments and expand tabs
 		ll->CalculatePositions(line, *this, vstyle);
+		ll->inlineHints = std::move(inlineHints);
+		ll->AddHintWidths();
 
 		ll->validity = LineLayout::ValidLevel::positions;
 	}
@@ -1494,7 +1559,7 @@ void DrawBlockCaret(Surface *surface, const EditModel &model, const ViewStyle &v
 
 	// We now know what to draw, update the caret drawing rectangle
 	rcCaret.left = ll->GetWidth(offsetFirstChar, lineStart) + xOrigin;
-	rcCaret.right = ll->GetWidth(offsetFirstChar + numCharsToDraw, lineStart) + xOrigin;
+	rcCaret.right = ll->GetWidth(offsetFirstChar + numCharsToDraw, lineStart) - ll->HintWidthBefore(offsetFirstChar + numCharsToDraw) + xOrigin;
 
 	// Adjust caret position to take into account any word wrapping symbols.
 	if ((ll->wrapIndent != 0) && (lineStart != 0)) {
@@ -1573,7 +1638,7 @@ void EditView::DrawCarets(Surface *surface, const EditModel &model, const ViewSt
 					widthOverstrikeCaret = vsDraw.aveCharWidth;
 				} else {
 					const int widthChar = model.pdoc->LenChar(posCaret.Position());
-					widthOverstrikeCaret = ll->GetWidth(offset + widthChar, offset);
+					widthOverstrikeCaret = ll->GetWidth(offset + widthChar, offset) - ll->HintWidthBefore(offset + widthChar);
 				}
 				// Make sure block caret visible
 				constexpr XYPOSITION minimumBlockCaretWidth = 3.0f;
@@ -1961,7 +2026,7 @@ void DrawIndicator(int indicNum, Sci::Position startPos, Sci::Position endPos, S
 	std::vector<PRectangle> rectangles;
 
 	const XYPOSITION left = ll->XInLine(startPos) + horizontalOffset;
-	const XYPOSITION right = ll->XInLine(endPos) + horizontalOffset;
+	const XYPOSITION right = ll->XInLine(endPos) - ll->HintWidthBefore(endPos) + horizontalOffset;
 	const PRectangle rcIndic(left, rcLine.top + vsDraw.maxAscent, right,
 		std::max(rcLine.top + vsDraw.maxAscent + 3, rcLine.bottom));
 
@@ -1987,7 +2052,7 @@ void DrawIndicator(int indicNum, Sci::Position startPos, Sci::Position endPos, S
 		// Allow full descent space for character indicators
 		rcFirstCharacter.bottom = rcLine.top + vsDraw.maxAscent + vsDraw.maxDescent;
 		if (secondCharacter >= 0) {
-			rcFirstCharacter.right = ll->XInLine(secondCharacter) + horizontalOffset;
+			rcFirstCharacter.right = ll->XInLine(secondCharacter) - ll->HintWidthBefore(secondCharacter) + horizontalOffset;
 		} else {
 			// Indicator continued from earlier line so make an empty box and don't draw
 			rcFirstCharacter.right = rcFirstCharacter.left;
@@ -2470,6 +2535,7 @@ void EditView::DrawLine(Surface *surface, const EditModel &model, const ViewStyl
 		DrawForeground(surface, model, vsDraw, ll,
 			xStart, rcLine, subLine, lineVisible, lineRange, posLineStart,
 			background);
+		DrawInlineHints(surface, model, vsDraw, ll, xStart, rcLine, subLine);
 	}
 
 	if (FlagSet(phase, DrawPhase::indentationGuides)) {
@@ -2729,6 +2795,7 @@ Sci::Position EditView::FormatRange(bool draw, CharacterRangeFull chrg, Rectangl
 	vsPrint.viewIndentationGuides = IndentView::None;
 	// Don't show the selection when printing
 	vsPrint.selection.visible = false;
+	vsPrint.showsInlineHints = false;
 	vsPrint.elementColours.clear();
 	vsPrint.elementBaseColours.clear();
 	vsPrint.caretLine.alwaysShow = false;

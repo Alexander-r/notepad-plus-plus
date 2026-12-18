@@ -65,6 +65,10 @@ HRESULT openInExplorerAndSelect(const wchar_t* path);
 bool openWithDesktop(const std::wstring& target);
 // The user's terminal emulator. The "cmd" menu commands open it in the document's folder.
 std::wstring findTerminal();
+// The PowerShell there is, or empty
+std::wstring findPowerShell();
+// A path of Qt, which always has slashes, with the system's separators. All paths kept as std::wstring have those.
+std::wstring nativePath(const QString& path);
 
 class WcharMbcsConvertor final
 {
@@ -206,6 +210,8 @@ bool isWin32NamespacePrefixedFileName(const std::wstring& fileName);
 bool isWin32NamespacePrefixedFileName(const wchar_t* szFileName);
 bool isUnsupportedFileName(const std::wstring& fileName);
 bool isUnsupportedFileName(const wchar_t* szFileName);
+// Whether two full paths are the same file's, by the system's rules for upper and lower case
+bool isSameFileName(const wchar_t* a, const wchar_t* b);
 bool isUncPath(const std::wstring& path);
 bool isUncFileUrl(const std::wstring& url);
 

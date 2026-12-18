@@ -163,7 +163,7 @@ void Settings::save(SettingsModificationStyle modification_style) {
     return;
   FILE *fp;
   auto path = std::wstring_view(m_ini_filepath);
-  path.remove_suffix(path.length() - path.rfind(L'/')); // Qt port: the separator here
+  path.remove_suffix(path.length() - path.find_last_of(path_separators)); // Qt port: the separator here
   check_for_directory_existence(std::wstring(path));
   // Cleaning settings file (or creating it)
   if ((fp = _wfopen(m_ini_filepath.c_str(), L"w")) == nullptr) { // Qt port: _wfopen
@@ -222,13 +222,13 @@ std::wstring_view Settings::get_dictionary_download_path() const {
 
 void Settings::reset_hunspell_lang_to_default() { data.speller_language[SpellerId::hunspell] = default_language(SpellerId::hunspell); }
 
-std::wstring Settings::get_default_hunspell_path() { return m_ini_filepath.substr(0, m_ini_filepath.rfind(L'/')) + L"/Hunspell"; } // Qt port: '/' 
+std::wstring Settings::get_default_hunspell_path() { return m_ini_filepath.substr(0, m_ini_filepath.find_last_of(path_separators)) + L"/Hunspell"; } // Qt port: '/' 
 
 void Settings::process(IniWorker &worker) {
   worker.process(L"Aspell_Path", data.aspell_dll_path, get_default_aspell_path());
   worker.process(L"Aspell_Personal_Dictionary_Path", data.aspell_personal_dictionary_path, L"");
   worker.process(L"User_Hunspell_Path", data.hunspell_user_path, get_default_hunspell_path());
-  worker.process(L"System_Hunspell_Path", data.hunspell_system_path, L"/usr/share/hunspell"); // Qt port: where the system's dictionaries are
+  worker.process(L"System_Hunspell_Path", data.hunspell_system_path, get_default_system_hunspell_path()); // Qt port: where the system's dictionaries are
   worker.process(L"Aspell_Allow_Run_Together_Words", data.aspell_allow_run_together_words, false);
   worker.process(L"Suggestions_Control", data.suggestions_mode, SuggestionMode::context_menu);
   worker.process(L"Autocheck", data.auto_check_text, true);

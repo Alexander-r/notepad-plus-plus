@@ -2744,6 +2744,7 @@ intptr_t MiscSubDlg::onCommand(WPARAM wParam, LPARAM lParam)
 			}
 
 			nppGUI._fileAutoDetection = cd;
+			::SendMessage(mainWindow(), NPPM_INTERNAL_FILEAUTODETECTIONCHANGED, 0, 0);
 		}
 		return TRUE;
 
@@ -2859,6 +2860,7 @@ intptr_t MiscSubDlg::onCommand(WPARAM wParam, LPARAM lParam)
 						
 						nppGUI._fileAutoDetection = cdDisabled;
 					}
+					::SendMessage(mainWindow(), NPPM_INTERNAL_FILEAUTODETECTIONCHANGED, 0, 0);
 					
 					return TRUE;
 				}

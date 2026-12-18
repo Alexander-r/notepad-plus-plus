@@ -11,6 +11,12 @@ foreach(form ${FORMS})
 endforeach()
 list(REMOVE_DUPLICATES FORM_DIRS)
 
+# The real Windows API is kept apart, as its names collide with those of NppPlatform.h
+if(WIN32)
+	qt_add_library(nppwindows STATIC ${SRC}/NppQt/NppWindows.cpp ${SRC}/NppQt/NppWindows.h)
+	target_link_libraries(nppwindows PUBLIC Qt6::Core PRIVATE shell32 ole32 advapi32)
+endif()
+
 qt_add_library(nppapp OBJECT
 	${UCHARDET}
 	${SRC}/Notepad_plus.cpp
@@ -29,6 +35,7 @@ qt_add_library(nppapp OBJECT
 	${SRC}/NppQt/NppControls.cpp
 	${SRC}/NppQt/NppInstanceLink.cpp
 	${SRC}/NppQt/NppMenu.cpp
+	${SRC}/NppQt/NppFileChanges.cpp
 	${SRC}/NppQt/NppMessageFilter.cpp
 	${SRC}/NppQt/NppMessages.cpp
 	${SRC}/generated/NppResources_generated.cpp
@@ -119,6 +126,10 @@ list(REMOVE_DUPLICATES SRC_DIRS)
 target_include_directories(nppapp PUBLIC ${SRC}/NppQt ${SRC} ${SRC}/pugixml ${SRC}/json ${SRC_DIRS})
 
 target_link_libraries(nppapp PUBLIC scintilla lexilla Qt6::Widgets Qt6::Core5Compat Qt6::Network Qt6::PrintSupport)
+npp_windows_settings(nppapp PUBLIC ${CMAKE_SOURCE_DIR})
+if(WIN32)
+	target_link_libraries(nppapp PUBLIC nppwindows)
+endif()
 
 # Library versions for the debug information dialog
 file(READ ${CMAKE_SOURCE_DIR}/scintilla/version.txt SCI_VERSION)
@@ -137,12 +148,23 @@ target_compile_definitions(nppapp PRIVATE
 )
 
 qt_add_executable(notepad++ ${SRC}/winmain.cpp)
-# Plugins are libraries that find SendMessage() and the rest of the host's API in the executable
+# Plugins are libraries that find SendMessage() in the executable. On Windows they look for it there by themselves: see
+# NppPluginHost.cpp. $<0:> is nothing, and keeps generators of several configurations, such as Visual Studio's, from
+# adding a folder of the configuration's name, as the program looks for its data and plugins beside it.
 set_target_properties(notepad++ PROPERTIES
-	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+	RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin$<0:>
 	ENABLE_EXPORTS ON
 )
 target_link_libraries(notepad++ PRIVATE nppapp)
+
+if(WIN32)
+	target_sources(notepad++ PRIVATE ${SRC}/NppQt/windows/notepad++.rc) # icon and version
+	if(MSVC)
+		target_sources(notepad++ PRIVATE ${SRC}/NppQt/windows/notepad++.manifest) # CMake puts it in
+	else()
+		target_sources(notepad++ PRIVATE ${SRC}/NppQt/windows/manifest.rc)
+	endif()
+endif()
 
 # The data files beside the executable, as Parameters looks for them there when running from the build directory
 set(INSTALLER ${CMAKE_SOURCE_DIR}/PowerEditor/installer)

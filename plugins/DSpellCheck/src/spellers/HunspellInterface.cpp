@@ -99,6 +99,17 @@ static std::vector<std::wstring> list_files(const wchar_t *path, const wchar_t *
   return out;
 }
 
+// Qt port: Hunspell takes paths in the encoding of the system. On Windows that may lack characters of the path, and then
+// Hunspell takes one in UTF-8 that starts so, when it was built with Visual C++.
+static std::string to_hunspell_path(const std::wstring &path) {
+  auto result = to_string(path);
+#ifdef _WIN32
+  if (to_wstring(result) != path)
+    return "\\\\?\\" + to_utf8_string(QDir::toNativeSeparators(QString::fromStdWString(path)).toStdWString());
+#endif
+  return result;
+}
+
 template <typename OutputCharType, typename InputCharType>
 static std::basic_string<OutputCharType> convert_impl(const IconvWrapperT &conv, std::basic_string_view<InputCharType> input) {
   static std::vector<char> buf;
@@ -180,8 +191,8 @@ DicInfo *HunspellInterface::create_hunspell(const AvailableLangInfo &lang_info) 
       [lang_info, dic_dir = m_dic_dir, user_dict_path = m_user_dic_path](concurrency::cancellation_token) {
         auto aff_path = lang_info.full_path + L".aff";
         auto dic_path = lang_info.full_path + L".dic";
-        auto aff_buf_ansi = to_string(aff_path.c_str());
-        auto dic_buf_ansi = to_string(dic_path.c_str());
+        auto aff_buf_ansi = to_hunspell_path(aff_path);
+        auto dic_buf_ansi = to_hunspell_path(dic_path);
         auto new_name = aff_path.substr(0, aff_path.length() - 4);
         // shared_ptr is used only as a workaround due to the fact that TaskWrapper uses std::function
         // TODO: use some unique_function implementation in TaskWrapper and remove shared_ptr usage here.
@@ -193,22 +204,22 @@ DicInfo *HunspellInterface::create_hunspell(const AvailableLangInfo &lang_info) 
           dic_encoding = "cp1251"; // Queer fix for encoding which isn't being guessed
         // correctly by libiconv TODO: Find other possible
         // such failures
-        // Qt port: WCHAR_T, as wchar_t has 32 bits here and glibc's iconv has no UCS-2LE for it
-        new_dic->converter = {dic_encoding, "WCHAR_T"};
-        new_dic->back_converter = {"WCHAR_T", dic_encoding};
+        // Qt port: the encoding of wchar_t, which has 32 bits here and 16 on Windows
+        new_dic->converter = {dic_encoding, wide_encoding};
+        new_dic->back_converter = {wide_encoding, dic_encoding};
         if (PathFileExists(new_dic->local_dic_path.c_str())) {
           update_word_count(new_dic->local_dic_path.c_str());
-          new_hunspell->add_dic(to_string(new_dic->local_dic_path).c_str());
+          new_hunspell->add_dic(to_hunspell_path(new_dic->local_dic_path).c_str());
         }
         if (PathFileExists(user_dict_path.c_str())) {
           if ("UTF-8"sv != dic_encoding) {
             auto encoded_path = create_encoded_dict_version(user_dict_path.c_str(), dic_encoding);
             if (!encoded_path.empty()) {
-              new_hunspell->add_dic(to_string(encoded_path).c_str());
+              new_hunspell->add_dic(to_hunspell_path(encoded_path).c_str());
               WinApi::delete_file(encoded_path.c_str());
             }
           } else
-            new_hunspell->add_dic(to_string(user_dict_path).c_str());
+            new_hunspell->add_dic(to_hunspell_path(user_dict_path).c_str());
         }
         new_dic->hunspell = std::move(new_hunspell);
         return new_dic;
@@ -370,7 +381,7 @@ void HunspellInterface::add_to_dictionary(const wchar_t *word) {
   };
 
   if (!PathFileExists(dic_path.c_str())) {
-    auto last_slash_pos = dic_path.rfind(L'/'); // Qt port: '/' 
+    auto last_slash_pos = dic_path.find_last_of(path_separators); // Qt port: '/' 
     if (last_slash_pos == std::wstring::npos)
       return;
     auto dir = dic_path.substr(0, last_slash_pos);
@@ -444,7 +455,7 @@ void HunspellInterface::set_directory(const wchar_t *dir) {
     return;
 
   m_user_dic_path = dir;
-  if (m_user_dic_path.back() != L'/') // Qt port: '/'
+  if (!std::wcschr(path_separators, m_user_dic_path.back())) // Qt port: '/'
     m_user_dic_path += L"/";
   m_user_dic_path += L"UserDic.dic"; // Should be tunable really
   m_dic_dir = dir;
@@ -460,7 +471,7 @@ void HunspellInterface::set_directory(const wchar_t *dir) {
   for (auto &file_path : files) {
     auto dic_file_path = file_path.substr(0, file_path.length() - 4) + L".dic";
     if (PathFileExists(dic_file_path.c_str())) {
-      auto dic_name = file_path.substr(dic_file_path.rfind(L'/') + 1); // Qt port: '/' 
+      auto dic_name = file_path.substr(dic_file_path.find_last_of(path_separators) + 1); // Qt port: '/' 
       dic_name = dic_name.substr(0, dic_name.length() - 4);
       AvailableLangInfo new_x;
       new_x.type = 0;
@@ -484,7 +495,7 @@ void HunspellInterface::set_additional_directory(const wchar_t *dir) {
     if (PathFileExists((file_name_without_ext + L".dic").c_str())) {
       AvailableLangInfo new_x;
       new_x.type = 1;
-      new_x.name = file_name_without_ext.substr(file_name_without_ext.rfind(L'/') + 1); // Qt port: '/' 
+      new_x.name = file_name_without_ext.substr(file_name_without_ext.find_last_of(path_separators) + 1); // Qt port: '/' 
       new_x.full_path = file.substr(0, file.length() - 4);
       if (m_dic_list.count(new_x) == 0)
         m_dic_list.insert(new_x);
@@ -494,7 +505,7 @@ void HunspellInterface::set_additional_directory(const wchar_t *dir) {
 
   // Reading system path unified dic too
   m_system_wrong_dic_path = dir;
-  if (m_system_wrong_dic_path.back() != L'/') // Qt port: '/'
+  if (!std::wcschr(path_separators, m_system_wrong_dic_path.back())) // Qt port: '/'
     m_system_wrong_dic_path += L"/";
   m_system_wrong_dic_path += L"UserDic.dic"; // Should be tunable really
 }

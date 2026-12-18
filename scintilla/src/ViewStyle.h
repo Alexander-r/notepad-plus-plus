@@ -113,6 +113,7 @@ class ViewStyle {
 	UniqueStringSet fontNames;
 	FontMap fonts;
 public:
+	bool showsInlineHints = true;	// Notepad++ Qt port: not when printing
 	std::vector<Style> styles;
 	int nextExtendedStyle;
 	std::vector<LineMarker> markers;

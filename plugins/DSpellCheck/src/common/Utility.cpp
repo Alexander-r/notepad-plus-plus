@@ -27,12 +27,28 @@
 // Qt port: language names from QLocale, and folders made with QDir
 #include <QDir>
 #include <QLocale>
+#include <QCoreApplication>
+#include <QDir>
 #include <QString>
 
 // Qt port: glibc's names of the encodings. wchar_t has 32 bits here, so it is WCHAR_T where Windows has UCS-2LE,
 // and the encoding of the system, CHAR on Windows, is UTF-8, as for the ANSI documents of the port.
+#ifdef _WIN32
+#define DSPELLCHECK_WCHAR "UCS-2LE"
+#define DSPELLCHECK_ANSI "char"
+#else
 #define DSPELLCHECK_WCHAR "WCHAR_T"
 #define DSPELLCHECK_ANSI "UTF-8"
+#endif
+const char *const wide_encoding = DSPELLCHECK_WCHAR;
+
+std::wstring get_default_system_hunspell_path() {
+#ifdef _WIN32
+  return QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + QStringLiteral("/plugins/Config/Hunspell")).toStdWString();
+#else
+  return L"/usr/share/hunspell";
+#endif
+}
 
 static std::vector<char> convert(const char *source_enc, const char *target_enc, const void *source_data_ptr, size_t source_len, size_t max_dest_len) {
   std::vector<char> buf(max_dest_len);
@@ -400,39 +416,4 @@ void write_unicode_bom(FILE *fp) {
   fwrite(&bom, sizeof(bom), 1, fp);
 }
 
-std::wstring windows_wide_format(const wchar_t *format) {
-  std::wstring result;
-  for (const wchar_t *it = format; *it != L'\0'; ++it) {
-    result += *it;
-    if (*it != L'%')
-      continue;
-    ++it;
-    if (*it == L'%') {
-      result += *it;
-      continue;
-    }
-    // Flags, width, precision and length up to the conversion
-    std::wstring spec;
-    while (*it != L'\0' && std::wcschr(L"-+ #0123456789.*hlLqjzt", *it) != nullptr)
-      spec += *it++;
-    if (*it == L'\0')
-      return result + spec;
-    const bool has_length = spec.find_first_of(L"hlLqjzt") != std::wstring::npos;
-    switch (*it) {
-    case L's':
-    case L'c':
-      result += spec + (has_length ? L"" : L"l") + *it;
-      break;
-    case L'S':
-      result += spec + L's';
-      break;
-    case L'C':
-      result += spec + L'c';
-      break;
-    default:
-      result += spec + *it;
-      break;
-    }
-  }
-  return result;
-}
+std::wstring windows_wide_format(const wchar_t *format) { return nppCompatWideFormat(format); }

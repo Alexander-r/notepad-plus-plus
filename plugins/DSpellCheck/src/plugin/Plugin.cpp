@@ -125,7 +125,7 @@ const Settings &get_settings() { return *settings; }
 
 std::wstring get_default_hunspell_path() {
   std::wstring path = ini_file_path;
-  return path.substr(0, path.rfind(L'/')) + L"/Hunspell"; // Qt port: '/'
+  return path.substr(0, path.find_last_of(path_separators)) + L"/Hunspell"; // Qt port: '/'
 }
 
 void set_hmodule(HANDLE h_module_arg) {

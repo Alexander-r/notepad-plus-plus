@@ -12,12 +12,16 @@
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <cwctype>
 #include <string>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include "NppWindowsTypes.h"
+#include <locale.h> // _locale_t
+#else
 #include <strings.h>
 #endif
 
@@ -42,21 +46,23 @@ using DWORD_PTR = std::uintptr_t;
 using WPARAM = std::uintptr_t;
 using LPARAM = std::intptr_t;
 using LRESULT = std::intptr_t;
-using HRESULT = int;
 using COLORREF = std::uint32_t;
 using WCHAR = wchar_t;
 using LPCWSTR = const wchar_t*;
 using LPWSTR = wchar_t*;
 using LPCTSTR = const wchar_t*;
 using LPTSTR = wchar_t*;
+using HANDLE = void*;
+#ifndef _WIN32 // there they are in NppWindowsTypes.h, and _locale_t is the C library's
+using HRESULT = int;
 using HWND = QWidget*;
 using HMENU = QMenu*;
 using HICON = QIcon*;
 using HBITMAP = QPixmap*;
-using HANDLE = void*;
 using HINSTANCE = void*;
 using HMODULE = void*;
 using _locale_t = void*;
+#endif
 
 #ifndef TRUE
 #define TRUE 1
@@ -70,12 +76,16 @@ using _locale_t = void*;
 #ifndef WINAPI
 #define WINAPI
 #endif
-#ifndef __cdecl
+#if !defined(_WIN32) && !defined(__cdecl)
 #define __cdecl
 #endif
 
-#ifndef _WIN32
-// Scintilla and the file code use MAX_PATH for buffers: use the platform's real path limit.
+// Scintilla and the file code use MAX_PATH for buffers: use the platform's real path limit. Windows has longer paths
+// than its own MAX_PATH of 260 too, where they are turned on (see notepad++.exe.manifest).
+#ifdef _WIN32
+#undef MAX_PATH
+#define MAX_PATH 4096
+#else
 #define MAX_PATH PATH_MAX
 #endif
 
@@ -169,10 +179,13 @@ constexpr WORD LOWORD(std::uintptr_t v) { return static_cast<WORD>(v & 0xFFFF); 
 constexpr WORD HIWORD(std::uintptr_t v) { return static_cast<WORD>((v >> 16) & 0xFFFF); }
 constexpr LONG MAKELONG(WORD low, WORD high) { return static_cast<LONG>(static_cast<DWORD>(low) | (static_cast<DWORD>(high) << 16)); }
 
+#ifndef _countof // Windows' C library has it as a macro
 template <typename T, std::size_t N>
 constexpr std::size_t _countof(const T (&)[N]) noexcept { return N; }
+#endif
 
 // String helpers with the Microsoft CRT names the code base uses.
+#ifndef _WIN32
 inline int _wcsicmp(const wchar_t* a, const wchar_t* b)
 {
 	for (; *a && *b; ++a, ++b)
@@ -199,7 +212,6 @@ inline int _wcsnicmp(const wchar_t* a, const wchar_t* b, std::size_t n)
 	return 0;
 }
 
-#ifndef _WIN32
 inline int _stricmp(const char* a, const char* b) { return ::strcasecmp(a, b); }
 inline int _strnicmp(const char* a, const char* b, std::size_t n) { return ::strncasecmp(a, b, n); }
 inline int _wtoi(const wchar_t* s) { return static_cast<int>(std::wcstol(s, nullptr, 10)); }
@@ -262,6 +274,11 @@ inline int memcpy_s(void* dest, std::size_t destSize, const void* src, std::size
 	return 0;
 }
 
+// wfopen() with UTF-8 paths, the native file name encoding here.
+FILE* _wfopen(const wchar_t* path, const wchar_t* mode);
+#endif
+
+// Those of Windows itself rather than of its C library
 inline wchar_t* lstrcpy(wchar_t* dest, const wchar_t* src) { return std::wcscpy(dest, src); }
 inline wchar_t* lstrcpyn(wchar_t* dest, const wchar_t* src, int size)
 {
@@ -273,15 +290,16 @@ inline std::size_t lstrlen(const wchar_t* s) { return std::wcslen(s); }
 inline int lstrcmp(const wchar_t* a, const wchar_t* b) { return std::wcscmp(a, b); }
 inline int lstrcmpi(const wchar_t* a, const wchar_t* b) { return _wcsicmp(a, b); }
 
-// wfopen() with UTF-8 paths, the native file name encoding here.
-FILE* _wfopen(const wchar_t* path, const wchar_t* mode);
-#endif
-
 // Pointers into the given path. As with the shlwapi functions of these names, the file name follows the
 // last separator, and the extension starts at the last dot of the file name, or is the empty end of the string.
 inline const wchar_t* PathFindFileName(const wchar_t* path)
 {
 	const wchar_t* slash = std::wcsrchr(path, L'/');
+#ifdef _WIN32
+	const wchar_t* backslash = std::wcsrchr(slash ? slash : path, L'\\');
+	if (backslash)
+		slash = backslash;
+#endif
 	return slash ? slash + 1 : path;
 }
 

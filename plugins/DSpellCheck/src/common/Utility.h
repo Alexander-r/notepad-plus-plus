@@ -14,7 +14,9 @@
 
 #pragma once
 #include <algorithm>
+#ifndef NOMINMAX // Qt port: the build has it on Windows
 #define NOMINMAX
+#endif
 
 #include <memory>
 #include <Windows.h>
@@ -46,6 +48,17 @@ std::weak_ptr<T> weaken(std::shared_ptr<T> ptr) { return ptr; }
 // Qt port: the conversions of Windows' wide printf in those of glibc, where %s is a narrow string and %ls a wide one:
 // %s and %c become %ls and %lc, and %S and %C, narrow on Windows, become %s and %c
 std::wstring windows_wide_format(const wchar_t *format);
+
+// Qt port: what may separate the file name of a path from its folder
+#ifdef _WIN32
+inline constexpr auto path_separators = L"\\/";
+#else
+inline constexpr auto path_separators = L"/";
+#endif
+// Qt port: where dictionaries for all users are
+std::wstring get_default_system_hunspell_path();
+// Qt port: iconv's name for the encoding of wchar_t
+extern const char *const wide_encoding;
 
 // Qt port: with a buffer that grows, as glibc's swprintf cannot measure the result without one
 template <typename... ArgTypes>

@@ -9,10 +9,15 @@
 #include <QStandardPaths>
 #include <QWidget>
 
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 #include "Notepad_plus_msgs.h"
 #include "NppMessages.h"
+#ifdef _WIN32
+#include "NppWindows.h"
+#endif
 #include "resource.h"
 
 namespace
@@ -23,10 +28,15 @@ namespace
 
 	QString socketName()
 	{
+#ifdef _WIN32
+		// Pipes have names for the whole computer
+		return QStringLiteral("notepad-plus-plus-%1-%2.instance").arg(qEnvironmentVariable("USERNAME")).arg(nppSessionId());
+#else
 		QString folder = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
 		if (folder.isEmpty())
 			folder = QDir::tempPath();
 		return folder + QStringLiteral("/notepad-plus-plus-%1.instance").arg(::getuid());
+#endif
 	}
 
 	// Each message is its type and its bytes
@@ -70,6 +80,10 @@ bool nppSendToRunningInstance(const std::vector<NppInstanceMessage>& messages)
 	socket.connectToServer(socketName());
 	if (!socket.waitForConnected(connectTimeoutMs))
 		return false;
+
+#ifdef _WIN32
+	nppAllowOthersToForeground();
+#endif
 
 	QByteArray payload;
 	QDataStream stream(&payload, QIODevice::WriteOnly);

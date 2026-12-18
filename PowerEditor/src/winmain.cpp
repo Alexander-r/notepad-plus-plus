@@ -24,6 +24,7 @@
 #include <QThread>
 
 #include <chrono>
+#include <clocale>
 #include <cstdlib>
 #include <cwchar>
 #include <exception>
@@ -40,6 +41,7 @@
 #include "Notepad_plus_msgs.h"
 #include "NppConstants.h"
 #include "NppDarkMode.h"
+#include "NppElevation.h"
 #include "NppInstanceLink.h"
 #include "Parameters.h"
 #include "resource.h"
@@ -247,7 +249,7 @@ static void doException(Notepad_plus_Window& notepad_plus_plus, const QDateTime&
 {
 	QMessageBox::information(Notepad_plus_Window::gNppHWND, QStringLiteral("Notepad++ Recovery initiating"), QStringLiteral("Notepad++ will attempt to save any unsaved data.\nHowever, data loss is very likely."));
 
-	std::wstring emergencySavedDir = QDir::tempPath().toStdWString();
+	std::wstring emergencySavedDir = nativePath(QDir::tempPath());
 	pathAppend(emergencySavedDir, excTime.toString(QStringLiteral("'Notepad++_RECOVERY_'yyyyMMdd_HHmmss")).toStdWString());
 
 	bool res = notepad_plus_plus.emergency(emergencySavedDir.c_str());
@@ -308,6 +310,16 @@ std::chrono::steady_clock::time_point g_nppStartTimePoint{};
 int main(int argc, char* argv[])
 {
 	g_nppStartTimePoint = std::chrono::steady_clock::now();
+
+#ifdef _WIN32
+	// Started once more for saving as administrator
+	int elevatedExitCode = 0;
+	if (nppDoElevatedOperation(elevatedExitCode))
+		return elevatedExitCode;
+
+	// As Qt does elsewhere, so that comparing names without regard to upper and lower case knows more than English
+	std::setlocale(LC_CTYPE, "");
+#endif
 
 	nppInstallMessageFilter();
 	QApplication application(argc, argv);

@@ -6,9 +6,9 @@
 #
 # The SDK is the container image registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk,
 # the version of the Steam Linux Runtime 4 that Steam has installed, if it's
-# found. Qt 6.8 and Hunspell (for DSpellCheck) are installed in it from Debian
-# 13 (which the SDK's apt sources have), in an image that's built once and kept
-# for later builds. The AppDir is filled by linuxdeploy and its Qt plugin, and
+# found. Qt 6.8, Hunspell (for DSpellCheck) and QTermWidget (for Terminal) are
+# installed in it from Debian 13 (which the SDK's apt sources have), in an image
+# that's built once and kept for later builds. The AppDir is filled by linuxdeploy and its Qt plugin, and
 # packed by appimagetool, with the AppImage runtime that doesn't need libfuse2;
 # these are downloaded once, into the build folder.
 #
@@ -104,14 +104,14 @@ if [[ -z $sdk_image ]]; then
     sdk_image=registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk:$sdk_version
 fi
 
-# The SDK with Qt and Hunspell, built once. Its tag names the SDK and the
+# The SDK with Qt, Hunspell and QTermWidget, built once. Its tag names the SDK and the
 # packages installed, so that changing either makes a new one. Qt UI Tools
 # (qt6-tools-dev) is only for the tests of the forms.
 dockerfile="FROM $sdk_image
 RUN apt-get update \\
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \\
         qt6-base-dev qt6-5compat-dev qt6-tools-dev qt6-wayland \\
-        libhunspell-dev desktop-file-utils \\
+        libhunspell-dev libqtermwidget-dev libutf8proc-dev desktop-file-utils \\
  && rm -rf /var/lib/apt/lists/*
 "
 image_hash=$(printf '%s' "$dockerfile" | sha256sum | cut -c1-12)
@@ -202,6 +202,10 @@ appdir=/out/AppDir
 rm -rf "$appdir"
 DESTDIR=$appdir cmake --install /out/build
 
+# The Terminal's colour schemes, which its library has in a folder of Debian's
+mkdir -p "$appdir/usr/share/qtermwidget6"
+cp -r /usr/share/qtermwidget6/color-schemes "$appdir/usr/share/qtermwidget6/"
+
 # Qt's plugins: xcb is deployed anyway; Wayland, and offscreen for running
 # without a display
 export QMAKE=/usr/bin/qmake6
@@ -215,7 +219,7 @@ for library in libOpenGL.so.0 libSM.so.6 libICE.so.6; do
     libraries+=(--library "/usr/lib/x86_64-linux-gnu/$library")
 done
 # The plugins stay where Notepad++ looks for them, and the libraries they use
-# (Hunspell for DSpellCheck) go with the program's
+# (Hunspell for DSpellCheck, QTermWidget for Terminal) go with the program's
 plugins=()
 while IFS= read -r -d '' plugin; do
     plugins+=(--deploy-deps-only "$plugin")

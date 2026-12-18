@@ -59,6 +59,9 @@
 #include "Notepad_plus_msgs.h"
 #include "NppConstants.h"
 #include "NppDarkMode.h"
+#ifdef _WIN32
+#include "NppWindows.h"
+#endif
 #include "Parameters.h"
 #include "Processus.h"
 #include "ProjectPanel.h"
@@ -275,7 +278,7 @@ void Notepad_plus::command(int id)
 
 		case IDM_FILE_OPEN_POWERSHELL:
 		{
-			Command powerShell(L"pwsh");
+			Command powerShell(findPowerShell());
 			powerShell.run(_pPublicInterface->getHSelf(), L"$(CURRENT_DIRECTORY)");
 		}
 		break;
@@ -2387,6 +2390,13 @@ void Notepad_plus::command(int id)
 			auto currentBuf = _pEditView->getCurrentBuffer();
 			if (!currentBuf->isUntitled())
 			{
+#ifdef _WIN32
+				// Windows finds installed programs by these names
+				const QString browser = (id == IDM_VIEW_IN_FIREFOX) ? QStringLiteral("firefox.exe")
+					: (id == IDM_VIEW_IN_CHROME) ? QStringLiteral("chrome.exe")
+					: (id == IDM_VIEW_IN_EDGE) ? QStringLiteral("msedge.exe") : QStringLiteral("iexplore.exe");
+				const bool isOpened = nppShellOpen(browser, QStringLiteral("\"%1\"").arg(QString::fromWCharArray(currentBuf->getFullPathName())), QString());
+#else
 				// The programs a browser can be installed as, preferred first
 				QStringList browsers;
 
@@ -2405,11 +2415,9 @@ void Notepad_plus::command(int id)
 						break;
 				}
 
-				if (!browserPath.isEmpty())
-				{
-					QProcess::startDetached(browserPath, { QString::fromStdWString(currentBuf->getFullPathName()) });
-				}
-				else
+				const bool isOpened = !browserPath.isEmpty() && QProcess::startDetached(browserPath, { QString::fromStdWString(currentBuf->getFullPathName()) });
+#endif
+				if (!isOpened)
 				{
 					_nativeLangSpeaker.messageBox("ViewInBrowser",
 						_pPublicInterface->getHSelf(),

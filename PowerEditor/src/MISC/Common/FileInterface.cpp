@@ -21,11 +21,45 @@
 
 #include <fcntl.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <io.h>
+#else
 #include <unistd.h>
+#endif
 
 #include "Parameters.h"
 
 using namespace std;
+
+// The file functions of the C library, which Windows has under other names
+namespace
+{
+#ifdef _WIN32
+	int openToWrite(const std::wstring& path, bool isNew)
+	{
+		// O_CREAT fails for an existing file that is hidden, and takes the attributes from others
+		return ::_wopen(path.c_str(), _O_RDWR | _O_TRUNC | _O_BINARY | _O_NOINHERIT | (isNew ? _O_CREAT : 0), _S_IREAD | _S_IWRITE);
+	}
+
+	int flushToDisk(int fd) { return ::_commit(fd); }
+	int closeFile(int fd) { return ::_close(fd); }
+
+	std::int64_t writeSome(int fd, const char* data, size_t size)
+	{
+		constexpr size_t mostAtOnce = 1 << 30; // it takes an unsigned int and returns an int
+		return ::_write(fd, data, static_cast<unsigned int>(std::min(size, mostAtOnce)));
+	}
+#else
+	int openToWrite(const std::wstring& path, [[maybe_unused]] bool isNew)
+	{
+		return ::open(wstring2string(path, CP_UTF8).c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+	}
+
+	int flushToDisk(int fd) { return ::fsync(fd); }
+	int closeFile(int fd) { return ::close(fd); }
+	std::int64_t writeSome(int fd, const char* data, size_t size) { return ::write(fd, data, size); }
+#endif
+}
 
 Win32_IO_File::Win32_IO_File(const wchar_t *fname)
 {
@@ -49,7 +83,7 @@ Win32_IO_File::Win32_IO_File(const wchar_t *fname)
 			return;                              // In this case, we don't call open to prevent hanging
 		}
 
-		_fd = ::open(_path.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+		_fd = openToWrite(fn, !fileExists);
 		if (_fd == -1)
 			_dwErrorCode = ::GetLastError(); // store
 	}
@@ -66,7 +100,7 @@ void Win32_IO_File::close()
 		DWORD flushError = NO_ERROR;
 		if (_written)
 		{
-			if (::fsync(_fd) != 0)
+			if (flushToDisk(_fd) != 0)
 			{
 				flushError = ::GetLastError();
 				std::wstring errNumberMsg = std::to_wstring(flushError) + L" - " + GetLastErrorAsString(flushError);
@@ -99,7 +133,7 @@ Please try using another storage and also check if your saved data is not corrup
 
 		_dwErrorCode = flushError; // store possible flushing error 1st
 
-		if (::close(_fd) != 0)
+		if (closeFile(_fd) != 0)
 		{
 			if (!flushError)
 				_dwErrorCode = ::GetLastError(); // store
@@ -120,7 +154,7 @@ bool Win32_IO_File::write(const void *wbuf, size_t buf_size)
 	size_t total_bytes_written = 0;
 	while (total_bytes_written < buf_size)
 	{
-		const ssize_t bytes_written = ::write(_fd, static_cast<const char*>(wbuf) + total_bytes_written, buf_size - total_bytes_written);
+		const std::int64_t bytes_written = writeSome(_fd, static_cast<const char*>(wbuf) + total_bytes_written, buf_size - total_bytes_written);
 		if (bytes_written < 0)
 		{
 			if (errno == EINTR)

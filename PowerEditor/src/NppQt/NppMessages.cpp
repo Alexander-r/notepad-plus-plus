@@ -100,6 +100,21 @@ LRESULT SendMessage(HWND target, UINT message, WPARAM wParam, LPARAM lParam)
 	return result;
 }
 
+#ifdef _WIN32
+// The two functions above and below for plugins. A library on Windows is linked to each function by the name of the
+// library or program that has it, so plugins get these from whichever program has loaded them, through the
+// SendMessage() and PostMessage() of their own in NppPluginHost.cpp.
+extern "C" __declspec(dllexport) LRESULT nppPluginSendMessage(HWND target, UINT message, WPARAM wParam, LPARAM lParam)
+{
+	return SendMessage(target, message, wParam, lParam);
+}
+
+extern "C" __declspec(dllexport) int nppPluginPostMessage(HWND target, UINT message, WPARAM wParam, LPARAM lParam)
+{
+	return PostMessage(target, message, wParam, lParam) ? 1 : 0;
+}
+#endif
+
 bool PostMessage(HWND target, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	QCoreApplication* app = QCoreApplication::instance();

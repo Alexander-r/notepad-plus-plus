@@ -518,7 +518,7 @@ void convertSamlDecode()
 }
 
 // Qt port: nothing calls DllMain here, so it is called when the library is loaded
-__attribute__((constructor)) static void pluginLoaded()
+NPP_COMPAT_ON_LOAD(pluginLoaded)
 {
 	DllMain(nullptr, DLL_PROCESS_ATTACH, nullptr);
 }

@@ -19,9 +19,31 @@
 #include <iostream>
 
 // Qt port: the library is loaded with dlopen and dlsym, where Windows has LoadLibrary and GetProcAddress
-#include <dlfcn.h>
 #include <QFile>
 #include <QString>
+#ifdef _WIN32
+#include <QLibrary>
+
+// with Qt, as <windows.h> is not for this file
+enum { RTLD_NOW, RTLD_LOCAL };
+
+static void *dlopen(const char *path, int) {
+  auto library = new QLibrary(QFile::decodeName(path));
+  if (library->load())
+    return library;
+  delete library;
+  return nullptr;
+}
+
+static void *dlsym(void *library, const char *name) { return reinterpret_cast<void *>(static_cast<QLibrary *>(library)->resolve(name)); }
+
+static void dlclose(void *library) {
+  static_cast<QLibrary *>(library)->unload();
+  delete static_cast<QLibrary *>(library);
+}
+#else
+#include <dlfcn.h>
+#endif
 
 HANDLE g_h_module;
 
@@ -177,7 +199,11 @@ aspell_string_pair_enumeration_assign = nullptr;
 
 // Qt port: the library of the system, where Windows looks in the registry and in Program Files
 std::wstring get_default_aspell_path() {
+#ifdef _WIN32
+  return qEnvironmentVariable("ProgramFiles").toStdWString() + L"\\Aspell\\bin\\aspell-15.dll";
+#else
   return L"libaspell.so.15";
+#endif
 }
 
 std::wstring get_actual_aspell_path(const std::wstring &supposed_path) {

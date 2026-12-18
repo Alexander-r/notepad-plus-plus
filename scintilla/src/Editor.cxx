@@ -35,6 +35,7 @@
 #include "ScintillaTypes.h"
 #include "ScintillaMessages.h"
 #include "ScintillaStructures.h"
+#include "Sci_InlineHints.h"	// Notepad++ Qt port
 #include "ILoader.h"
 #include "ILexer.h"
 
@@ -2794,6 +2795,14 @@ void Editor::NotifyModified(Document *, DocModification mh, void *) {
 	}
 	if (mh.linesAdded != 0) {
 		ContainerNeedsUpdate(Update::LineCount);
+	}
+
+	// Notepad++ Qt port
+	if (!inlineHints.hints.empty()) {
+		if (FlagSet(mh.modificationType, ModificationFlags::InsertText))
+			inlineHints.MoveForInsertion(mh.position, mh.length);
+		else if (FlagSet(mh.modificationType, ModificationFlags::DeleteText))
+			inlineHints.MoveForDeletion(mh.position, mh.length);
 	}
 
 	if (paintState == PaintState::painting) {
@@ -5570,6 +5579,7 @@ void Editor::SetDocPointer(Document *document) {
 	// Ensure all positions within document
 	sel.Clear();
 	targetRange = SelectionSegment();
+	inlineHints.hints.clear();	// Notepad++ Qt port
 
 	braces[0] = Sci::invalidPosition;
 	braces[1] = Sci::invalidPosition;
@@ -8863,6 +8873,40 @@ sptr_t Editor::WndProc(Message iMessage, uptr_t wParam, sptr_t lParam) {
 
 	case Message::EOLAnnotationSetStyle:
 		pdoc->EOLAnnotationSetStyle(LineFromUPtr(wParam), static_cast<int>(lParam));
+		break;
+
+	// Notepad++ Qt port
+	case static_cast<Message>(SCI_SETINLINEHINTS): {
+			const Sci_InlineHint *given = static_cast<const Sci_InlineHint *>(PtrFromSPtr(lParam));
+			std::vector<InlineHint> hints;
+			for (uptr_t i = 0; given && i < wParam; i++) {
+				if (given[i].text && *given[i].text && given[i].position >= 0 && given[i].position <= pdoc->Length())
+					hints.push_back({ given[i].position, given[i].text, given[i].isAfterText != 0 });
+			}
+			std::stable_sort(hints.begin(), hints.end(), [](const InlineHint &a, const InlineHint &b) noexcept { return a.position < b.position; });
+			if (hints != inlineHints.hints) {
+				inlineHints.hints = std::move(hints);
+				view.llc.Invalidate(LineLayout::ValidLevel::checkTextAndStyle);
+				if (Wrapping())
+					NeedWrapping();
+				Redraw();
+			}
+			return static_cast<sptr_t>(inlineHints.hints.size());
+		}
+
+	case static_cast<Message>(SCI_GETINLINEHINTS): {
+			Sci_InlineHint *filled = static_cast<Sci_InlineHint *>(PtrFromSPtr(lParam));
+			for (size_t i = 0; filled && i < wParam && i < inlineHints.hints.size(); i++) {
+				const InlineHint &hint = inlineHints.hints[i];
+				filled[i] = { hint.position, hint.text.c_str(), hint.isAfterText };
+			}
+			return static_cast<sptr_t>(inlineHints.hints.size());
+		}
+
+	case static_cast<Message>(SCI_SETINLINEHINTSTYLE):
+		inlineHints.style = static_cast<int>(wParam);
+		vs.EnsureStyle(wParam);
+		InvalidateStyleRedraw();
 		break;
 
 	case Message::EOLAnnotationClearAll:

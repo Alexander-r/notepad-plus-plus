@@ -949,7 +949,7 @@ LRESULT Notepad_plus::process(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPa
 		case NPPM_GETNPPFULLFILEPATH:
 		case NPPM_GETNPPDIRECTORY:
 		{
-			const wstring str = (message == NPPM_GETNPPDIRECTORY ? QCoreApplication::applicationDirPath() : QCoreApplication::applicationFilePath()).toStdWString();
+			const wstring str = nativePath(message == NPPM_GETNPPDIRECTORY ? QCoreApplication::applicationDirPath() : QCoreApplication::applicationFilePath());
 
 			// For the compatibility reason, if wParam is 0, then we assume the size of wstring buffer (lParam) is large enough.
 			// otherwise we check if the wstring buffer size is enough for the wstring to copy.
@@ -3003,6 +3003,12 @@ LRESULT Notepad_plus::process(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPa
 				_findReplaceDlg.updateFinderScintillaForNpc(true);
 			}
 
+			return TRUE;
+		}
+
+		case NPPM_INTERNAL_FILEAUTODETECTIONCHANGED:
+		{
+			followFileChanges();
 			return TRUE;
 		}
 

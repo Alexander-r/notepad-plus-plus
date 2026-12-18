@@ -100,7 +100,7 @@ extern "C" __declspec(dllexport) BOOL isUnicode()
 // Qt port: nothing calls DllMain here, so setInfo calls it first, after the C++ objects of the plugin are made,
 // and it is called when the library is unloaded. A constructor function could run before them, and the
 // ConversionPanel made afterwards would lose what pluginInit gave it.
-__attribute__((destructor)) static void pluginUnloaded()
+NPP_COMPAT_ON_UNLOAD(pluginUnloaded)
 {
 	DllMain(nullptr, DLL_PROCESS_DETACH, nullptr);
 }

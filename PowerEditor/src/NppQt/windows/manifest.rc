@@ -1,0 +1,2 @@
+// For MinGW. With MSVC, CMake puts the manifest in.
+1 24 "notepad++.manifest"

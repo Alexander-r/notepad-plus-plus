@@ -765,6 +765,7 @@
 	#define NPPM_INTERNAL_DISABLESELECTEDTEXTDRAGDROP   (NOTEPADPLUS_USER_INTERNAL + 113)
 	#define NPPM_INTERNAL_INCSEARCHBARPOSITION          (NOTEPADPLUS_USER_INTERNAL + 114)
 	#define NPPM_INTERNAL_SAVESETTINGS                  (NOTEPADPLUS_USER_INTERNAL + 115) // This message is used to save settings, and the wParam is used to specify which settings to save. The lParam is not used.
+	#define NPPM_INTERNAL_FILEAUTODETECTIONCHANGED      (NOTEPADPLUS_USER_INTERNAL + 116)
 		#define SAVESETTINGS_PREFERENCES                0x01
 		#define SAVESETTINGS_UDL                        0x02
 

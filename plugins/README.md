@@ -10,16 +10,28 @@ code so that they can move to a repository of their own.
 | `NppExport/` NppExport | 0.4.0 | [chcg/NPP_ExportPlugin](https://github.com/chcg/NPP_ExportPlugin) at `ff15bcd` |
 | `NppExec/` NppExec | 0.8.12.1 | [d0vgan/nppexec](https://github.com/d0vgan/nppexec) at `7a5d279`, by Vitaliy Dovgan, GPL 3 |
 | `DSpellCheck/` DSpellCheck | 1.5.0 | [Predelnik/DSpellCheck](https://github.com/Predelnik/DSpellCheck) at `e214b57` (`v1.5.0`), by Sergey Semushin, GPL |
+| `LanguageClient/` Language Client | | None: written for the Qt port, GPL 3 |
+| `Terminal/` Terminal | | None: written for the Qt port, GPL 3 |
+| `Golang/` Golang | | None: written for the Qt port, GPL 3 |
+| `ChangeMarks/` Change Marks | | None: written for the Qt port, GPL 3 |
 
 Only their sources are here, without the copies of the Notepad++ headers that they carry and their Visual Studio
 projects. NppExport's repository is an unofficial copy of the SourceForge project and has no license file.
+
+Language Client gives C, C++, Go and other languages completion, navigation and refactoring through language servers such
+as clangd and gopls. Terminal is a full Linux terminal in a panel, around the system's QTermWidget (`qtermwidget` on
+Arch, `libqtermwidget-dev` on Debian), without which it is not built. Golang runs, debugs, tests, profiles and inspects Go
+programs with Go's own tools and Delve. Change Marks shows in a margin what has changed since the last Git commit, or since a file was
+opened or saved. Their own `README.md` files have their use, settings
+and design.
 
 The first three are those of the Windows package. NppExec and DSpellCheck are not in it, but are installed by many
 through Plugins Admin, which the port lacks. The Windows package also has `Config/nppPluginList.dll`, which is the list of Plugins
 Admin, removed from the port.
 
-DSpellCheck builds against the system's Hunspell (pkg-config `hunspell`) and iconv, in place of the copies it carries,
-so its `deps/` keeps only the header-only libraries, Aspell's header and its unit test framework.
+DSpellCheck builds against the system's Hunspell, and with the copy in its `deps/` where there is none, as usual on
+Windows, or with `-DNPP_BUNDLED_HUNSPELL=ON`. iconv is the system's, except on Windows, which has none, so that the
+plugin is built with win-iconv there. `DSpellCheck/deps/README.md` has their versions.
 
 ## Building
 
@@ -56,6 +68,8 @@ and wait for NppExec to be ready through `NPPM_MSGTOPLUGIN`, as another plugin w
 under Proton, its menu with the commands' IDs, the controls of its dialogs and the output of a script of its own commands
 are the same.
 
+The tests of Language Client and Terminal are in their `README.md` files. The other tests run without any language server.
+
 ## How NppExec is ported
 
 Its engine is as it was. What NppExec took from Windows is in `NppExec/src/qtport`:
@@ -88,6 +102,19 @@ Its engine is as it was. What NppExec took from Windows is in `NppExec/src/qtpor
   Workspace.
 - The transparency of the floating console is the window's opacity, which Wayland does not give.
 
+## On Windows
+
+The plugins are `.dll` files there. All but NppExec and Terminal compile for it, and those two are off by default. Each
+plugin has an option to leave it out, such as `-DNPP_PLUGIN_Golang=OFF`. `BUILD.md` of Notepad++ has the list.
+
+- **`SendMessage()` and `PostMessage()`** of a plugin look for the program's own by name, in `NppQt/NppPluginHost.cpp`,
+  as a library on Windows is linked to a program of one name. So a plugin does not need the program to be built.
+- **The real `<windows.h>`** cannot be in a file with the headers of Notepad++, whose names mean other things there. Put
+  such code in a library of its own with `npp_add_windows_code()`, behind a header of plain types, as Golang does in
+  `Golang/src/windows`.
+- **Paths** come from Notepad++ with backslashes. Change Marks, Golang and Language Client turn them into slashes as they
+  come in, and back where they give one to Notepad++.
+
 ## How DSpellCheck differs from the original
 
 - **Dictionaries:** downloads come only from GitHub (LibreOffice's dictionaries), as the FTP source and the zip files
@@ -113,7 +140,8 @@ marked `Qt port:`. In short:
   headers bring it in on Windows. It has types, constants, string, path and memory helpers that work as their Windows
   namesakes, `GetModuleFileName` for the plugin's own file, and `MessageBox`. It does not emulate windows: anything
   that makes a window, uses the clipboard or opens a file dialog is rewritten with Qt in the plugin's source.
-- **`DllMain` is not called.** Call it from a function with `__attribute__((constructor))`, or, when the plugin has
+- **`DllMain` is not called,** also on Windows, where the compat header gives it another name. Call it from a function
+  that starts with `NPP_COMPAT_ON_LOAD(name)`, or, when the plugin has
   global C++ objects that it sets up, from `setInfo`: a constructor function can run before them, as in Converter.
 - **Dialogs are rewritten with Qt,** keeping each control's ID in the `nppId` property, as the dialogs of Notepad++ do.
   Converter's panel is a `QWidget` handed to Notepad++ through `NPPM_DMMREGASDCKDLG`, which puts it in a dock.

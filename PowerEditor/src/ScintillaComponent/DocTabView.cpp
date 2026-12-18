@@ -144,7 +144,7 @@ BufferID DocTabView::findBufferByName(const wchar_t * fullfilename) //-1 if not 
 	{
 		BufferID id = getBufferByIndex(i);
 		const Buffer* buf = MainFileManager.getBufferByID(id);
-		if (std::wcscmp(fullfilename, buf->getFullPathName()) == 0) // file names are case-sensitive here
+		if (isSameFileName(fullfilename, buf->getFullPathName()))
 			return id;
 	}
 	return BUFFER_INVALID;

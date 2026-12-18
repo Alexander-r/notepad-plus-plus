@@ -21,6 +21,9 @@
 #include <QUrl>
 
 #include "Processus.h"
+#ifdef _WIN32
+#include "NppWindows.h"
+#endif
 
 
 namespace
@@ -35,6 +38,9 @@ namespace
 // a URL) goes to the desktop's default handler.
 void Process::run([[maybe_unused]] bool isElevationRequired) const
 {
+#ifdef _WIN32
+	nppShellOpen(QString::fromStdWString(_command), QString::fromStdWString(_args), QString::fromStdWString(_curDir));
+#else
 	const QString command = QString::fromStdWString(_command);
 	const QFileInfo info(command);
 	if ((info.exists() && info.isFile() && !info.isExecutable()) || info.isDir() || command.contains(QStringLiteral("://")))
@@ -43,6 +49,7 @@ void Process::run([[maybe_unused]] bool isElevationRequired) const
 		return;
 	}
 	QProcess::startDetached(command, splitArgs(_args), QString::fromStdWString(_curDir));
+#endif
 }
 
 unsigned long Process::runSync([[maybe_unused]] bool isElevationRequired) const

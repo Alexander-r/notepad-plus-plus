@@ -37,6 +37,6 @@ bool APIENTRY DllMain(HANDLE h_module, DWORD reason_for_call,
 }
 
 // Qt port: nothing calls DllMain here, so it is called when the library is loaded
-__attribute__((constructor)) static void plugin_loaded() {
+NPP_COMPAT_ON_LOAD(plugin_loaded) {
   DllMain(nullptr, DLL_PROCESS_ATTACH, nullptr);
 }

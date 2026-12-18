@@ -552,6 +552,14 @@ private slots:
 		QVERIFY(QFile::copy(QStringLiteral(NPP_TEST_PLUGIN), pluginDir + QStringLiteral("/testPlugin.so")));
 		_pluginPath = pluginDir + QStringLiteral("/testPlugin.so");
 
+		// The Language Client is loaded with the bundled plugins, but has tests of its own: no language server that
+		// happens to be installed takes part in these
+		const QString pluginsConfigDir = _home.path() + QStringLiteral("/.config/notepad++/plugins/Config");
+		QVERIFY(QDir().mkpath(pluginsConfigDir));
+		QFile languageClientSettings(pluginsConfigDir + QStringLiteral("/LanguageClient.json"));
+		QVERIFY(languageClientSettings.open(QIODevice::WriteOnly) && languageClientSettings.write("{ \"servers\": [] }") > 0);
+		languageClientSettings.close();
+
 		// And a real plugin from Windows, built for the port (see Test/plugins), where the system's packages put plugins.
 		// That folder comes after the user's, so its copy of the test plugin is not loaded again.
 		const QString mimeToolsDir = systemPluginDir() + QStringLiteral("/mimeTools");
@@ -1205,6 +1213,106 @@ private slots:
 		QCOMPARE(selection(), Span(0, 10));
 	}
 
+	// Texts within the lines that are not in the document, which the port adds to Scintilla for language servers
+	void inlineHints()
+	{
+		openWithContent(QStringLiteral("inlineHints.txt"), "call(first, second)\nx = 1\n\nlast line here\n");
+		HWND editor = currentEditor();
+		const auto sci = [editor](UINT message, WPARAM wParam = 0, LPARAM lParam = 0) { return ::SendMessage(editor, message, wParam, lParam); };
+		const auto xOf = [&](LRESULT position) { return sci(SCI_POINTXFROMPOSITION, 0, position); };
+		const auto yOf = [&](LRESULT position) { return sci(SCI_POINTYFROMPOSITION, 0, position); };
+		const auto set = [&](std::vector<Sci_InlineHint> hints) { return sci(SCI_SETINLINEHINTS, hints.size(), reinterpret_cast<LPARAM>(hints.data())); };
+		const auto positions = [&]()
+		{
+			std::vector<Sci_InlineHint> hints(static_cast<size_t>(sci(SCI_GETINLINEHINTS)));
+			sci(SCI_GETINLINEHINTS, hints.size(), reinterpret_cast<LPARAM>(hints.data()));
+			QList<LRESULT> all;
+			for (const Sci_InlineHint& hint : hints)
+				all.append(hint.position);
+			return all;
+		};
+		const LRESULT start = xOf(0);
+		const LRESULT first = xOf(5);
+		const LRESULT second = xOf(12);
+		const LRESULT end = xOf(19);
+		const LRESULT width = xOf(6) - first;
+		const LRESULT fourth = xOf(4);
+		const LRESULT lineBelow = xOf(30);
+		sci(SCI_STYLESETFORE, 239, RGB(255, 0, 0));
+		sci(SCI_STYLESETBACK, 239, RGB(0, 0, 255));
+		sci(SCI_SETINLINEHINTSTYLE, 239);
+
+		// What follows each is moved, and nothing else
+		QCOMPARE(set({ { 12, "two:", 0 }, { 5, "one:", 0 }, { 21, ": int", 1 }, { 0, "none", 0 }, { 900, "outside", 0 } }), LRESULT{4});
+		QCOMPARE(xOf(0), start);
+		QCOMPARE(xOf(4), fourth);
+		const LRESULT moved = xOf(5) - first;
+		QVERIFY(moved > 3 * width);
+		QCOMPARE(xOf(12) - second, 2 * moved);
+		QCOMPARE(xOf(19) - end, 2 * moved);
+		QCOMPARE(xOf(30), lineBelow);
+
+		// The mouse finds the characters, and the hint belongs to the one before it
+		const auto at = [&](LRESULT x, LRESULT position) { return sci(SCI_POSITIONFROMPOINT, static_cast<WPARAM>(x), yOf(position) + 3); };
+		QCOMPARE(at(xOf(5) + 1, 5), LRESULT{5});
+		QCOMPARE(at(xOf(7) + 1, 5), LRESULT{7});
+		QCOMPARE(at(xOf(4) + width - 1, 5), LRESULT{5}); // the right half of the bracket before the hint
+		QCOMPARE(sci(SCI_CHARPOSITIONFROMPOINT, static_cast<WPARAM>(first + 2), yOf(5) + 3), LRESULT{4});
+
+		// It is drawn in its place, and the text beside it as without it
+		const QWidget* viewport = qobject_cast<QAbstractScrollArea*>(editor)->viewport();
+		sci(SCI_GOTOPOS, 30);
+		const QImage with = const_cast<QWidget*>(viewport)->grab().toImage();
+		const auto ratio = with.devicePixelRatio();
+		QCOMPARE(with.pixelColor(QPoint(static_cast<int>(first + 5), static_cast<int>(yOf(5) + 3)) * ratio), QColor(0, 0, 255));
+		const auto part = [&](const QImage& image, LRESULT x, LRESULT count) { return image.copy(qRound(static_cast<double>(x) * ratio), qRound(static_cast<double>(yOf(5)) * ratio), qRound(static_cast<double>(count * width) * ratio), qRound(12 * ratio)); };
+		// Where a character begins is rounded, which at a fractional scale can put it a pixel further, with other edges
+		const bool isWhole = ratio == std::floor(ratio);
+		const QImage argument = part(with, xOf(5), 5);
+		const QImage name = part(with, xOf(0), 4);
+		screenshot(QStringLiteral("inline-hints"));
+		QCOMPARE(set({}), LRESULT{0});
+		const QImage without = const_cast<QWidget*>(viewport)->grab().toImage();
+		QCOMPARE(xOf(5), first);
+		if (isWhole)
+			QCOMPARE(part(without, first, 5), argument);
+		QCOMPARE(part(without, start, 4), name);
+
+		// They go with the text
+		set({ { 5, "one:", 0 }, { 12, "two:", 0 }, { 21, ": int", 1 } });
+		sci(SCI_INSERTTEXT, 0, reinterpret_cast<LPARAM>("ab"));
+		QCOMPARE(positions(), QList<LRESULT>({ 7, 14, 23 }));
+		sci(SCI_INSERTTEXT, 7, reinterpret_cast<LPARAM>("c")); // after the name of the parameter
+		QCOMPARE(positions(), QList<LRESULT>({ 7, 15, 24 }));
+		sci(SCI_INSERTTEXT, 24, reinterpret_cast<LPARAM>("y")); // a longer name before its type
+		QCOMPARE(positions(), QList<LRESULT>({ 7, 15, 25 }));
+		sci(SCI_DELETERANGE, 14, 3);
+		QCOMPARE(positions(), QList<LRESULT>({ 7, 22 }));
+		sci(SCI_DELETERANGE, 0, 2);
+		QCOMPARE(positions(), QList<LRESULT>({ 5, 20 }));
+
+		// In wrapped lines, and not in another document
+		sci(SCI_SETWRAPMODE, SC_WRAP_CHAR);
+		sci(SCI_SETTEXT, 0, reinterpret_cast<LPARAM>(std::string(150, 'w').c_str()));
+		const LRESULT lines = sci(SCI_WRAPCOUNT, 0);
+		const std::string longHint(60, 'h');
+		std::vector<Sci_InlineHint> many;
+		for (int i = 1; i < 150; i += 30)
+			many.push_back({ i, longHint.c_str(), 0 });
+		set(many);
+		QTRY_VERIFY(sci(SCI_WRAPCOUNT, 0) > lines);
+		for (int i = 1; i < 150; ++i)
+			QVERIFY(xOf(i) >= start && xOf(i) <= viewport->width());
+		sci(SCI_SETWRAPMODE, SC_WRAP_NONE);
+		const QString other = _files.filePath(QStringLiteral("inlineHintsOther.txt"));
+		writeFile(other, "other\n");
+		open(other);
+		QCOMPARE(sci(SCI_GETINLINEHINTS), LRESULT{0});
+		command(IDM_FILE_CLOSE);
+		sci(SCI_SETSAVEPOINT);
+		command(IDM_FILE_CLOSE);
+	}
+
 	// Coming back to the application notices what others did to the open files
 	void fileChangedOutsideIsNoticed()
 	{
@@ -1260,6 +1368,96 @@ private slots:
 		QCOMPARE(editorText(), QByteArray("silently\n"));
 
 		gui._fileAutoDetection = detection;
+	}
+
+	// With "Update silently" also without coming back, as when they are changed in a terminal's panel
+	void fileChangedOutsideIsUpdatedSilently()
+	{
+		const QString path = _files.filePath(QStringLiteral("updatedSilently.txt"));
+		const QString other = _files.filePath(QStringLiteral("updatedBehind.txt"));
+		writeFile(path, "one\ntwo\nthree\n");
+		writeFile(other, "behind\n");
+		open(other);
+		open(path);
+		const int detection = NppParameters::getInstance().getNppGUI()._fileAutoDetection;
+
+		// By default only coming back asks
+		writeFile(path, "ONE\ntwo\nthree\n");
+		QTest::qWait(1200);
+		QVERIFY(!QApplication::activeModalWidget());
+		QCOMPARE(editorText(), QByteArray("one\ntwo\nthree\n"));
+
+		// Chosen in the preferences, where it starts at once
+		command(IDM_SETTING_PREFERENCE);
+		QWidget* preferences = visibleDialogWith(IDC_LIST_DLGTITLE);
+		QVERIFY(preferences);
+		auto* choice = qobject_cast<QComboBox*>(nppFindControl(preferences, IDC_COMBO_FILEUPDATECHOICE));
+		auto* silently = qobject_cast<QAbstractButton*>(nppFindControl(preferences, IDC_CHECK_UPDATESILENTLY));
+		QVERIFY(choice && silently);
+		const int before = choice->currentIndex();
+		QVERIFY(!silently->isChecked());
+		silently->click();
+		preferences->hide();
+		QTRY_COMPARE(editorText(), QByteArray("ONE\ntwo\nthree\n"));
+
+		// The caret stays, and the focus where it is, such as in a panel
+		QVERIFY(mainWindowGetsFocus());
+		QLineEdit field(mainWindow());
+		field.show();
+		::SendMessage(currentEditor(), SCI_GOTOPOS, 5, 0);
+		field.setFocus();
+		QVERIFY(field.hasFocus());
+		writeFile(path, "ONE\ntwo\nthree\nfour\n");
+		QTRY_COMPARE(editorText(), QByteArray("ONE\ntwo\nthree\nfour\n"));
+		QVERIFY(field.hasFocus());
+		QTRY_COMPARE(::SendMessage(currentEditor(), SCI_GETCURRENTPOS, 0, 0), LRESULT{5});
+		QVERIFY(!currentBuffer()->isDirty());
+
+		// A file that another takes the place of, as editors and Git do it
+		writeFile(path + QStringLiteral(".new"), "replaced\n");
+		QVERIFY(QFile::remove(path));
+		QTest::qWait(1000);
+		QVERIFY(!QApplication::activeModalWidget()); // gone for a moment is not asked about
+		QVERIFY(QFile::rename(path + QStringLiteral(".new"), path));
+		QTRY_COMPARE(editorText(), QByteArray("replaced\n"));
+
+		// What was typed is not lost, nor is there a question in the middle of typing
+		::SendMessage(currentEditor(), SCI_APPENDTEXT, 6, reinterpret_cast<LPARAM>("typed\n"));
+		writeFile(path, "again\n");
+		QTest::qWait(1200);
+		QVERIFY(!QApplication::activeModalWidget());
+		QCOMPARE(editorText(), QByteArray("replaced\ntyped\n"));
+		::SendMessage(currentEditor(), SCI_UNDO, 0, 0);
+		QTRY_COMPARE(editorText(), QByteArray("again\n")); // once there is nothing to lose
+
+		// Saving here is no change of another program
+		::SendMessage(currentEditor(), SCI_APPENDTEXT, 6, reinterpret_cast<LPARAM>("saved\n"));
+		command(IDM_FILE_SAVE);
+		QTest::qWait(1200);
+		QCOMPARE(editorText(), QByteArray("again\nsaved\n"));
+		QVERIFY(::SendMessage(currentEditor(), SCI_CANUNDO, 0, 0)); // which loading it again takes away
+
+		// All documents if chosen, with the others loaded when they are shown
+		choice->setCurrentIndex(1);
+		Q_EMIT choice->activated(1);
+		QCOMPARE(NppParameters::getInstance().getNppGUI()._fileAutoDetection, cdEnabled4AllFiles | cdAutoUpdate);
+		writeFile(other, "changed behind\n");
+		QTest::qWait(1200);
+		QCOMPARE(editorText(), QByteArray("again\nsaved\n"));
+		open(other);
+		QCOMPARE(editorText(), QByteArray("changed behind\n"));
+
+		choice->setCurrentIndex(before);
+		Q_EMIT choice->activated(before);
+		silently->click();
+		QCOMPARE(NppParameters::getInstance().getNppGUI()._fileAutoDetection, detection);
+		writeFile(other, "asked about again\n");
+		QTest::qWait(1200);
+		QCOMPARE(editorText(), QByteArray("changed behind\n"));
+		NppParameters::getInstance().getNppGUI()._fileAutoDetection = cdDisabled; // rather than answer for the two
+		for (int i = 0; i < 2; ++i)
+			command(IDM_FILE_CLOSE);
+		NppParameters::getInstance().getNppGUI()._fileAutoDetection = detection;
 	}
 
 	void documentSwitcher()
@@ -3214,6 +3412,45 @@ private slots:
 		setComboText(IDFINDWHAT, QString());
 		setComboText(IDREPLACEWITH, QString());
 		findDialog()->hide();
+	}
+
+	// Each kind of highlight is as high as the line, in both views. The original leaves out the top row of pixels.
+	void highlightsCoverTheLine()
+	{
+		const QList<int> indicators = { SCE_UNIVERSAL_FOUND_STYLE_SMART, SCE_UNIVERSAL_FOUND_STYLE, SCE_UNIVERSAL_FOUND_STYLE_INC,
+			SCE_UNIVERSAL_TAGMATCH, SCE_UNIVERSAL_TAGATTR, SCE_UNIVERSAL_FOUND_STYLE_EXT1, SCE_UNIVERSAL_FOUND_STYLE_EXT2,
+			SCE_UNIVERSAL_FOUND_STYLE_EXT3, SCE_UNIVERSAL_FOUND_STYLE_EXT4, SCE_UNIVERSAL_FOUND_STYLE_EXT5, FINDDLG_HIGHLIGHT_INDIC };
+		// A line for each, after the caret's, whose background differs
+		openWithContent(QStringLiteral("highlights.txt"), '\n' + QByteArray("word\n").repeated(indicators.size()));
+		command(IDM_VIEW_CLONE_TO_ANOTHER_VIEW);
+		const QList<ScintillaEditBase*> editors = mainWindow()->centralWidget()->findChildren<ScintillaEditBase*>();
+		QCOMPARE(editors.size(), 2);
+		for (ScintillaEditBase* editor : editors)
+		{
+			QVERIFY(editor->isVisible());
+			::SendMessage(editor, SCI_GOTOPOS, 0, 0);
+			const QSignalBlocker blocker(editor); // Notepad++ clears the marks of words and tags when it hears of a change
+			for (int i = 0; i < indicators.size(); ++i)
+			{
+				::SendMessage(editor, SCI_SETINDICATORCURRENT, indicators[i], 0);
+				::SendMessage(editor, SCI_INDICATORFILLRANGE, ::SendMessage(editor, SCI_POSITIONFROMLINE, i + 1, 0), 4);
+			}
+			const QImage image = editor->viewport()->grab().toImage();
+			const qreal scale = image.devicePixelRatio();
+			const LRESULT height = ::SendMessage(editor, SCI_TEXTHEIGHT, 0, 0);
+			for (int i = 0; i < indicators.size(); ++i)
+			{
+				const LRESULT start = ::SendMessage(editor, SCI_POSITIONFROMLINE, i + 1, 0);
+				const auto x = [editor](LRESULT position) { return static_cast<double>(::SendMessage(editor, SCI_POINTXFROMPOSITION, 0, position)); };
+				const int inside = static_cast<int>((x(start) + x(start + 1)) / 2 * scale);
+				const int outside = static_cast<int>((x(start + 4) + 40) * scale);
+				const LRESULT y = ::SendMessage(editor, SCI_POINTYFROMPOSITION, 0, start);
+				for (int row = static_cast<int>(y * scale); row < static_cast<int>((y + height) * scale); ++row)
+					QVERIFY2(image.pixel(inside, row) != image.pixel(outside, row), qPrintable(QStringLiteral("indicator %1, row %2").arg(indicators[i]).arg(row - y * scale)));
+			}
+		}
+		command(IDM_FILE_CLOSE); // the clone
+		command(IDM_FILE_CLOSE);
 	}
 
 	// The option beside "Find what" highlights its matches while the dialog shows the Find or Replace tab

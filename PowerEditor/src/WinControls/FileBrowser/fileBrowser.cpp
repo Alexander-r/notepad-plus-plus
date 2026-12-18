@@ -247,7 +247,7 @@ void FileBrowser::initPopupMenus()
 	wstring openInNpp = pNativeSpeaker->getDlgLangMenuStr(FOLDERASWORKSPACE_NODE, nullptr, IDM_FILEBROWSER_OPENINNPP, FB_OPENINNPP);
 	wstring shellExecute = pNativeSpeaker->getDlgLangMenuStr(FOLDERASWORKSPACE_NODE, nullptr, IDM_FILEBROWSER_SHELLEXECUTE, FB_SHELLEXECUTE);
 
-	const bool hasPowerShell = !QStandardPaths::findExecutable(QStringLiteral("pwsh")).isEmpty();
+	const bool hasPowerShell = !findPowerShell().empty();
 
 	const auto makeMenu = [](std::unique_ptr<QMenu>& menu) { menu = std::make_unique<QMenu>(); };
 	const auto addItem = [this](const std::unique_ptr<QMenu>& menu, int cmdID, const wstring& text)
@@ -513,7 +513,7 @@ void FileBrowser::popupMenuCmd(int cmdID)
 				}
 				else
 				{
-					Command powerShell(L"pwsh");
+					Command powerShell(findPowerShell());
 					powerShell.run(_hParent, path.c_str());
 				}
 			}
@@ -591,13 +591,22 @@ void FileBrowser::popupMenuCmd(int cmdID)
 
 
 
+namespace
+{
+	// The root folders are kept without a separator at the end, which makes C: of C:\, and that is not the same folder
+	QDir folderAt(const QString& path)
+	{
+		return QDir(path.endsWith(u':') ? path + u'/' : path);
+	}
+}
+
 void FileBrowser::getDirectoryStructure(const wchar_t *dir, const std::vector<wstring> & patterns, FolderInfo & directoryStructure, bool isRecursive, bool isInHiddenDir)
 {
 	if (directoryStructure._parent == nullptr) // Root!
 		directoryStructure.setRootPath(dir);
 
 	const bool isSymlinkAllowed = NppParameters::getInstance().getNppGUI()._isFawSymlinkAllowed;
-	const QFileInfoList entries = QDir(QString::fromWCharArray(dir)).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+	const QFileInfoList entries = folderAt(QString::fromWCharArray(dir)).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
 	for (const QFileInfo& entry : entries)
 	{
 		if (entry.isSymLink() && !isSymlinkAllowed) // Ignore symbolic links to prevent infinite recursive loop, if not allowed
@@ -613,7 +622,7 @@ void FileBrowser::getDirectoryStructure(const wchar_t *dir, const std::vector<ws
 			else if (isRecursive)
 			{
 				// A link back to a parent folder would recurse for ever
-				const QString parentPath = QDir(QString::fromWCharArray(dir)).canonicalPath() + QLatin1Char('/');
+				const QString parentPath = folderAt(QString::fromWCharArray(dir)).canonicalPath() + QLatin1Char('/');
 				if (entry.isSymLink() && parentPath.startsWith(entry.canonicalFilePath() + QLatin1Char('/')))
 					continue;
 
@@ -1235,7 +1244,7 @@ void FolderUpdater::startWatcher()
 {
 	_watcher = std::make_unique<QFileSystemWatcher>();
 	QObject::connect(_watcher.get(), &QFileSystemWatcher::directoryChanged, _watcher.get(), [this](const QString& path) { onDirectoryChanged(path); });
-	watchTree(QString::fromStdWString(_rootFolder._rootPath));
+	watchTree(folderAt(QString::fromStdWString(_rootFolder._rootPath)).path());
 }
 
 void FolderUpdater::stopWatcher()
@@ -1258,13 +1267,13 @@ void FolderUpdater::watchTree(const QString& path)
 // What is in the folder now against what is in the tree. A rename shows as one removed and one added.
 void FolderUpdater::onDirectoryChanged(const QString& path)
 {
-	const QDir root(QString::fromStdWString(_rootFolder._rootPath));
+	const QDir root = folderAt(QString::fromStdWString(_rootFolder._rootPath));
 	const QString relative = root.relativeFilePath(path);
 
 	std::vector<std::wstring> linarPathArray;
 	if (relative != QStringLiteral("."))
 	{
-		const QStringList parts = relative.split(QDir::separator(), Qt::SkipEmptyParts);
+		const QStringList parts = relative.split(u'/', Qt::SkipEmptyParts);
 		for (const QString& part : parts)
 			linarPathArray.push_back(part.toStdWString());
 	}

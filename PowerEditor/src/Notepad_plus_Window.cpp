@@ -449,6 +449,7 @@ void Notepad_plus_Window::init(HINSTANCE hInst, HWND parent, const wchar_t *cmdL
 	::SendMessage(_hSelf, NPPM_INTERNAL_NPCFORMCHANGED, 0, 0);
 
 	::SendMessage(_hSelf, NPPM_INTERNAL_ENABLECHANGEHISTORY, 0, 0);
+	::SendMessage(_hSelf, NPPM_INTERNAL_FILEAUTODETECTIONCHANGED, 0, 0);
 
 	::SendMessage(_hSelf, NPPM_INTERNAL_LINECUTCOPYWITHOUTSELECTION, 0, 0);
 

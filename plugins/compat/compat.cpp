@@ -14,7 +14,11 @@
 #include <QMessageBox>
 #include <QRegularExpression>
 
+#ifdef _WIN32
+#include "NppPluginHost.h"
+#else
 #include <dlfcn.h>
+#endif
 
 #include <map>
 #include <string>
@@ -22,11 +26,19 @@
 
 DWORD GetModuleFileName(HMODULE /*module*/, wchar_t* fileName, DWORD size)
 {
+	if (!size)
+		return 0;
+#ifdef _WIN32
+	const std::wstring path = nppPluginFile();
+	if (path.empty())
+		return 0;
+#else
 	Dl_info info{};
-	if (!size || !dladdr(reinterpret_cast<void*>(&GetModuleFileName), &info) || !info.dli_fname)
+	if (!dladdr(reinterpret_cast<void*>(&GetModuleFileName), &info) || !info.dli_fname)
 		return 0;
 
 	const std::wstring path = QFileInfo(QString::fromLocal8Bit(info.dli_fname)).absoluteFilePath().toStdWString();
+#endif
 	wcsncpy_s(fileName, size, path.c_str(), _TRUNCATE);
 	return static_cast<DWORD>(std::wcslen(fileName));
 }
@@ -93,10 +105,12 @@ int MessageBoxA(HWND parent, const char* text, const char* title, UINT type)
 	return MessageBox(parent, wideText.c_str(), wideTitle.c_str(), type);
 }
 
+#ifndef _WIN32
 FILE* _wfopen(const wchar_t* path, const wchar_t* mode)
 {
 	return std::fopen(QFile::encodeName(QString::fromWCharArray(path)).constData(), QString::fromWCharArray(mode).toLatin1().constData());
 }
+#endif
 
 BOOL PathFileExists(const wchar_t* path)
 {
@@ -120,6 +134,12 @@ BOOL PathMatchSpec(const wchar_t* path, const wchar_t* spec)
 
 std::wstring nppCompatWideFormat(const wchar_t* format)
 {
+	// The narrow ones of Windows' C library, which takes "%ls" and "%lc" too. What "%s" is depends on the compiler there.
+#ifdef _WIN32
+	const std::wstring narrow = L"h";
+#else
+	const std::wstring narrow;
+#endif
 	std::wstring result;
 	for (const wchar_t* it = format; *it != L'\0'; ++it)
 	{
@@ -165,10 +185,10 @@ std::wstring nppCompatWideFormat(const wchar_t* format)
 				result += spec + (hasLength ? L"" : L"l") + *it;
 				break;
 			case L'S':
-				result += spec + L's';
+				result += spec + narrow + L's';
 				break;
 			case L'C':
-				result += spec + L'c';
+				result += spec + narrow + L'c';
 				break;
 			default:
 				result += spec + *it;

@@ -287,7 +287,7 @@ int LastRecentFileList::find(const wchar_t *fn)
 {
 	for (int i = 0; i < _size; ++i)
 	{
-		if (wcscmp(_lrfl.at(i)._name.c_str(), fn) == 0)
+		if (isSameFileName(_lrfl.at(i)._name.c_str(), fn))
 		{
 			return i;
 		}

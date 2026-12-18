@@ -50,8 +50,26 @@ struct ModelState : ViewState {
 
 using ModelStateShared = std::shared_ptr<ModelState>;
 
+// Notepad++ Qt port: texts that are shown within the lines without being in the document
+struct InlineHint {
+	Sci::Position position = 0;
+	std::string text;
+	bool isAfterText = false;
+	bool operator==(const InlineHint &other) const noexcept {
+		return position == other.position && text == other.text && isAfterText == other.isAfterText;
+	}
+};
+
+struct InlineHints {
+	std::vector<InlineHint> hints;	// In the order of their positions
+	int style = 0;
+	void MoveForInsertion(Sci::Position position, Sci::Position length) noexcept;
+	void MoveForDeletion(Sci::Position position, Sci::Position length);
+};
+
 class EditModel {
 public:
+	InlineHints inlineHints;
 	bool inOverstrike;
 	int xOffset;		///< Horizontal scrolled amount in pixels
 	bool trackLineWidth;

@@ -62,6 +62,9 @@
 #include "Notepad_plus_msgs.h"
 #include "NppConstants.h"
 #include "NppDarkMode.h"
+#ifdef _WIN32
+#include "NppWindows.h"
+#endif
 #include "NppXml.h"
 #include "LanguageNames.h"
 #include "hmac.h"
@@ -1079,7 +1082,11 @@ bool DynamicMenu::createMenu() const
 NppParameters::NppParameters()
 {
 	// Get current system code page
+#ifdef _WIN32
+	_currentSystemCodepage = static_cast<int>(nppAnsiCodePage());
+#else
 	_currentSystemCodepage = 65001; // text is UTF-8 outside Windows
+#endif
 
 	// Prepare for default path
 	// The directory holding the data files: beside the executable, or in share/notepad++ once installed. The plugins
@@ -1088,13 +1095,13 @@ NppParameters::NppParameters()
 	const QString exeDir = QCoreApplication::applicationDirPath();
 	const QString sharedDir = QDir(exeDir).absoluteFilePath(QStringLiteral(NPP_INSTALLED_DATA_DIR));
 	const bool useSharedDir = !QFileInfo::exists(QDir(exeDir).filePath(QStringLiteral("langs.model.xml"))) && QFileInfo::exists(sharedDir);
-	_nppPath = QDir::cleanPath(useSharedDir ? sharedDir : exeDir).toStdWString();
+	_nppPath = nativePath(QDir::cleanPath(useSharedDir ? sharedDir : exeDir));
 	if (useSharedDir)
-		_installedPluginRootDir = QDir::cleanPath(QDir(exeDir).absoluteFilePath(QStringLiteral(NPP_INSTALLED_PLUGINS_DIR))).toStdWString();
-	_systemPluginRootDir = QDir::cleanPath(QStringLiteral(NPP_SYSTEM_PLUGINS_DIR)).toStdWString();
+		_installedPluginRootDir = nativePath(QDir::cleanPath(QDir(exeDir).absoluteFilePath(QStringLiteral(NPP_INSTALLED_PLUGINS_DIR))));
+	_systemPluginRootDir = nativePath(QDir::cleanPath(QStringLiteral(NPP_SYSTEM_PLUGINS_DIR)));
 
 	//Initialize current directory to startup directory
-	_currentDirectory = QDir::currentPath().toStdWString();
+	_currentDirectory = nativePath(QDir::currentPath());
 
 	_appdataNppDir.clear();
 	std::wstring notepadStylePath(_nppPath);
@@ -1193,8 +1200,9 @@ bool NppParameters::reloadLang()
 
 std::wstring NppParameters::getUserConfigDirectory()
 {
+	// On Windows that is AppData\Local, which keeps the settings apart from those of the original Notepad++ in AppData\Roaming
 	const QString home = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
-	return QDir(home).filePath(QStringLiteral("notepad++")).toStdWString();
+	return nativePath(QDir(home).filePath(QStringLiteral("notepad++")));
 }
 
 
@@ -1265,7 +1273,8 @@ bool NppParameters::load()
 
 	// Detection cloud settings
 	std::wstring cloudChoicePath{_userPath};
-	cloudChoicePath += L"/cloud/choice";
+	pathAppend(cloudChoicePath, L"cloud");
+	pathAppend(cloudChoicePath, L"choice");
 
 	//
 	// the 2nd priority: Cloud Choice Path
@@ -3388,7 +3397,7 @@ bool NppParameters::getSessionFromXmlTree(const NppXml::Document& pSessionDoc, S
 					{
 						const QString canonical = QDir::cleanPath(QString::fromStdWString(wstrBackupFilePath));
 						const QString confined = canonical.startsWith(backupDir.absolutePath() + u'/') ? canonical : backupDir.filePath(QFileInfo(canonical).fileName());
-						normalizedBackupFilePath = confined.toStdWString();
+						normalizedBackupFilePath = nativePath(confined);
 					}
 
 					FILETIME fileModifiedTimestamp {
@@ -4230,13 +4239,13 @@ LangType NppParameters::getLangFromExt(const wchar_t *ext)
 void NppParameters::setCloudChoice(const wchar_t* pathChoice) const
 {
 	std::wstring cloudChoicePath = getSettingsFolder();
-	cloudChoicePath += L"/cloud/";
+	pathAppend(cloudChoicePath, L"cloud");
 
 	if (!doesDirectoryExist(cloudChoicePath.c_str()))
 	{
 		createDirectory(cloudChoicePath);
 	}
-	cloudChoicePath += L"choice";
+	pathAppend(cloudChoicePath, L"choice");
 
 	WcharMbcsConvertor& wmc = WcharMbcsConvertor::getInstance();
 	std::string cloudPathA = wmc.wchar2char(pathChoice, SC_CP_UTF8);
@@ -4248,7 +4257,8 @@ void NppParameters::removeCloudChoice() const
 {
 	std::wstring cloudChoicePath = getSettingsFolder();
 
-	cloudChoicePath += L"/cloud/choice";
+	pathAppend(cloudChoicePath, L"cloud");
+	pathAppend(cloudChoicePath, L"choice");
 	if (doesFileExist(cloudChoicePath.c_str()))
 	{
 		deleteFile(cloudChoicePath);

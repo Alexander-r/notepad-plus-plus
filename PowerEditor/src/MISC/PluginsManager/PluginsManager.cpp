@@ -273,8 +273,14 @@ bool PluginsManager::loadPlugins(const wchar_t* dir)
 		pathAppend(pluginsFolder, L"plugins");
 	}
 
-	// A plugin is the library named after its folder: plugins/Name/Name.so. "Config" holds settings, not plugins,
-	// and "disabled" holds deactivated plugins, so neither is scanned. As CMake names a module libName.so by default, that goes too.
+	// A plugin is the library named after its folder: plugins/Name/Name.so, or Name.dll on Windows. "Config" holds settings,
+	// not plugins, and "disabled" holds deactivated plugins, so neither is scanned. As CMake names a module libName.so by
+	// default, and compilers of MinGW libName.dll, that goes too.
+#ifdef _WIN32
+	const QString suffix = QStringLiteral(".dll");
+#else
+	const QString suffix = QStringLiteral(".so");
+#endif
 	const QDir root(QString::fromStdWString(pluginsFolder));
 	const QStringList folders = root.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
 	for (const QString& folder : folders)
@@ -284,11 +290,11 @@ bool PluginsManager::loadPlugins(const wchar_t* dir)
 			continue;
 
 		const QDir pluginDir(root.filePath(folder));
-		for (const QString& name : { folder + QStringLiteral(".so"), QStringLiteral("lib") + folder + QStringLiteral(".so") })
+		for (const QString& name : { folder + suffix, QStringLiteral("lib") + folder + suffix })
 		{
 			if (pluginDir.exists(name))
 			{
-				loadPluginFromPath(pluginDir.filePath(name).toStdWString().c_str());
+				loadPluginFromPath(nativePath(pluginDir.filePath(name)).c_str());
 				break;
 			}
 		}

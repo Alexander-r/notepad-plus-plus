@@ -506,10 +506,10 @@ void exportTXT(bool isClipboard, HANDLE exportFile) {
 }
 
 // Qt port: nothing calls DllMain here, so it is called when the library is loaded and unloaded
-__attribute__((constructor)) static void pluginLoaded() {
+NPP_COMPAT_ON_LOAD(pluginLoaded) {
 	DllMain(nullptr, DLL_PROCESS_ATTACH, nullptr);
 }
 
-__attribute__((destructor)) static void pluginUnloaded() {
+NPP_COMPAT_ON_UNLOAD(pluginUnloaded) {
 	DllMain(nullptr, DLL_PROCESS_DETACH, nullptr);
 }

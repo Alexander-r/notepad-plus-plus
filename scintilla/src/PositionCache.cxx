@@ -287,6 +287,28 @@ int LineLayout::FindBefore(XYPOSITION x, Range range) const noexcept {
 }
 
 
+XYPOSITION LineLayout::HintWidthBefore(Sci::Position index) const noexcept {
+	for (const PlacedHint &hint : inlineHints) {
+		if (hint.index == index)
+			return hint.width;
+	}
+	return 0;
+}
+
+// Moves what follows each hint to the right
+void LineLayout::AddHintWidths() noexcept {
+	XYPOSITION added = 0;
+	size_t next = 0;
+	for (int i = 0; i <= numCharsInLine && (added > 0 || next < inlineHints.size()); i++) {
+		while (next < inlineHints.size() && inlineHints[next].index <= i) {
+			added += inlineHints[next].width;
+			next++;
+		}
+		if (added > 0)
+			SetPosition(i, GetPosition(i) + added);
+	}
+}
+
 int LineLayout::FindPositionFromX(XYPOSITION x, Range range, bool charPosition) const noexcept {
 	int pos = FindBefore(x, range);
 	while (pos < range.end) {
@@ -295,7 +317,7 @@ int LineLayout::FindPositionFromX(XYPOSITION x, Range range, bool charPosition) 
 				return pos;
 			}
 		} else {
-			if (x < ((GetPosition(pos) + GetPosition(pos + 1)) / 2)) {
+			if (x < ((GetPosition(pos) + GetPosition(pos + 1) - HintWidthBefore(pos + 1)) / 2)) {
 				return pos;
 			}
 		}
@@ -939,6 +961,9 @@ BreakFinder::BreakFinder(const LineLayout *ll_, const Selection *psel, ForwardRa
 			}
 		}
 	}
+	// Notepad++ Qt port: what follows a hint does not start where the text before it ends
+	for (const LineLayout::PlacedHint &hint : ll->inlineHints)
+		Insert(hint.index);
 	Insert(ll->edgeColumn);
 	Insert(lineRange.Last());
 	saeNext = (!selAndEdge.empty()) ? selAndEdge[0] : -1;

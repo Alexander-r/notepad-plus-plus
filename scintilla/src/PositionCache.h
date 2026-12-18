@@ -108,6 +108,16 @@ public:
 	int lines = 1;
 	XYPOSITION wrapIndent = 0; // In pixels
 
+	// Notepad++ Qt port: the hints in the line, each with the space that it has before the character at its index
+	struct PlacedHint {
+		int index;
+		std::string text;
+		XYPOSITION width;
+	};
+	std::vector<PlacedHint> inlineHints;
+	XYPOSITION HintWidthBefore(Sci::Position index) const noexcept;
+	void AddHintWidths() noexcept;
+
 	LineLayout(Sci::Line lineNumber_, int maxLineLength_);
 	void Resize(int maxLineLength_);
 	void ReSet(Sci::Line lineNumber_, Sci::Position maxLineLength_);

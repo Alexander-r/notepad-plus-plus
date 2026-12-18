@@ -34,6 +34,7 @@
 #include <QPainter>
 #include <QPalette>
 #include <QPixmap>
+#include <QPointer>
 #include <QProcess>
 #include <QStatusBar>
 #include <QThread>
@@ -41,7 +42,9 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -87,6 +90,9 @@
 #include "Notepad_plus_msgs.h"
 #include "NppConstants.h"
 #include "NppDarkMode.h"
+#ifdef _WIN32
+#include "NppWindows.h"
+#endif
 #include "NppXml.h"
 #include "Parameters.h"
 #include "PluginInterface.h"
@@ -297,7 +303,11 @@ Notepad_plus::Notepad_plus()
 	}
 
 	// Determine if user is administrator.
+#ifdef _WIN32
+	_isAdministrator = nppHasAdminRights();
+#else
 	_isAdministrator = (::geteuid() == 0);
+#endif
 	nppParam.setAdminMode(_isAdministrator);
 }
 
@@ -779,7 +789,7 @@ LRESULT Notepad_plus::init(HWND hwnd)
 
 
 	// PowerShell is optional here
-	if (QStandardPaths::findExecutable(QStringLiteral("pwsh")).isEmpty())
+	if (findPowerShell().empty())
 		nppRemoveMenuCommand(_mainMenuHandle, IDM_FILE_OPEN_POWERSHELL);
 
 	// Windows menu
@@ -3442,7 +3452,7 @@ bool isUrlSchemeSupported(wchar_t *url, int remainingLength)
 		int i = 0;
 		while (p [i] && (p [i] != ' ')) i++;
 		if (i == 0) return false;
-		if (i <= remainingLength && wcsncasecmp(url, p, i) == 0) return true;
+		if (i <= remainingLength && _wcsnicmp(url, p, i) == 0) return true;
 		p += i;
 		while (*p == ' ') p++;
 	}
@@ -4779,6 +4789,54 @@ void Notepad_plus::checkModifiedDocument(bool bCheckOnlyCurrentBuffer)
 	MainFileManager.checkFilesystemChanges(bCheckOnlyCurrentBuffer);
 }
 
+// The check above is for coming back to the application or to a document. To update silently, changes are also looked for
+// meanwhile, so that those made in a terminal's panel or beside the window show by themselves.
+void Notepad_plus::followFileChanges()
+{
+	if (!_fileChanges)
+	{
+		_fileChanges = std::make_unique<NppFileChanges>([this]()
+		{
+			std::vector<NppFileChanges::File> files;
+			const bool isForAll = NppParameters::getInstance().getNppGUI()._fileAutoDetection & cdEnabled4AllFiles;
+			for (size_t i = 0; i < MainFileManager.getNbBuffers(); ++i)
+			{
+				const Buffer* buffer = MainFileManager.getBufferByIndex(i);
+				const bool isShown = (viewVisible(MAIN_VIEW) && _mainEditView.getCurrentBuffer() == buffer) || (viewVisible(SUB_VIEW) && _subEditView.getCurrentBuffer() == buffer);
+				if ((isForAll || isShown) && !buffer->isUntitled() && !buffer->isMonitoringOn())
+					files.push_back({ buffer, QString::fromWCharArray(buffer->getFullPathName()) });
+			}
+			return files;
+		},
+		[this](const NppFileChanges::File& file)
+		{
+			return updateSilently(static_cast<Buffer*>(const_cast<void*>(file._id)), file._path);
+		});
+	}
+	const int detection = NppParameters::getInstance().getNppGUI()._fileAutoDetection;
+	_fileChanges->setActive(detection != cdDisabled && (detection & cdAutoUpdate));
+}
+
+bool Notepad_plus::updateSilently(Buffer* buffer, const QString& path)
+{
+	if (MainFileManager.getBufferIndexByID(buffer) == -1 || QString::fromWCharArray(buffer->getFullPathName()) != path || buffer->isMonitoringOn())
+		return true;
+
+	// Not in the middle of something else
+	if (QApplication::activeModalWidget() || QApplication::activePopupWidget() || QApplication::mouseButtons() != Qt::NoButton)
+		return false;
+
+	// Changes that would be lost are asked about on coming back, and so are files that are gone
+	if (buffer->isDirty() || !QFileInfo(path).isFile())
+		return false;
+
+	const QPointer<QWidget> focused = QApplication::focusWidget();
+	buffer->checkFileState();
+	if (focused && focused != QApplication::focusWidget() && focused->isVisible())
+		focused->setFocus(); // it may be in a panel
+	return true;
+}
+
 void Notepad_plus::getMainClientRect(RECT &rc) const
 {
     _pPublicInterface->getClientRect(rc);
@@ -5098,7 +5156,7 @@ void Notepad_plus::docOpenInNewInstance(FileTransferMode mode, const POINT* pos)
 		return;
 
 	wstring cmdLine = L"\"";
-	cmdLine += QCoreApplication::applicationFilePath().toStdWString();
+	cmdLine += nativePath(QCoreApplication::applicationFilePath());
 	cmdLine += L"\"";
 	cmdLine += L" \"$(FULL_CURRENT_PATH)\" -multiInst -nosession";
 
