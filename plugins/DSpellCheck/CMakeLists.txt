@@ -63,7 +63,7 @@ list(REMOVE_ITEM DSPELLCHECK_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin/DllM
 
 add_library(DSpellCheckStatic STATIC ${DSPELLCHECK_SOURCES} ${NPP_PLUGINS_DIR}/compat/compat.cpp)
 npp_plugin_settings(DSpellCheckStatic)
-target_include_directories(DSpellCheckStatic PUBLIC src deps/json deps/lsignal deps/aspell)
+target_include_directories(DSpellCheckStatic PUBLIC include src deps/json deps/lsignal deps/aspell)
 # Its own PluginInterface.h comes before the one of Notepad++
 target_include_directories(DSpellCheckStatic BEFORE PUBLIC deps/npp_extra)
 target_precompile_headers(DSpellCheckStatic PRIVATE src/common/PrecompiledHeader.h)

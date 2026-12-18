@@ -62,11 +62,7 @@ private:
 };
 } // namespace
 
-void SuggestionMenuButton::do_dialog() {
-  create(IDD_SUGGESTIONS);
-}
-
-// The widget, hidden until there is a word to show it at, as WM_INITDIALOG left it
+// Not used, as the button is no dialog: move_to() makes it when there is a word to show it at
 void SuggestionMenuButton::build_form(QWidget *) {}
 
 bool SuggestionMenuButton::is_pressed() const {
@@ -104,7 +100,7 @@ void SuggestionMenuButton::show_suggestion_menu() {
   m_state_menu = true;
   _hSelf->update();
   QMenu popup_menu(_hSelf);
-  MenuItem::append_to_menu(&popup_menu, m_context_menu_handler.get_suggestion_menu_items());
+  MenuItem::append_to_menu(&popup_menu, m_context_menu_handler.select_word_and_get_suggestion_menu_items());
   const QPoint below = _hSelf->mapToGlobal(QPoint(_hSelf->width(), _hSelf->height()));
   popup_menu.exec(QPoint(below.x() - popup_menu.sizeHint().width(), below.y())); // TPM_RIGHTALIGN
   m_npp.get_view_hwnd()->setFocus();

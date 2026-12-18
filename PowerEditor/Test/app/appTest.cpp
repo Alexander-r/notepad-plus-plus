@@ -2625,6 +2625,41 @@ private slots:
 		dialog->hide();
 	}
 
+	// Languages that do not exist, which a plugin can ask for, were taken as they came and read from past the list
+	void languageOutOfRange()
+	{
+		openWithContent(QStringLiteral("range.cpp"), "int a;\n");
+		const Buffer* buffer = MainFileManager.getBufferByID(reinterpret_cast<BufferID>(send(NPPM_GETCURRENTBUFFERID)));
+		QCOMPARE(buffer->getLangType(), L_CPP);
+		for (const int language : { static_cast<int>(NppParameters::getInstance().L_END), 9999, -1 })
+		{
+			send(NPPM_SETCURRENTLANGTYPE, 0, language);
+			QCOMPARE(buffer->getLangType(), L_CPP);
+		}
+		send(NPPM_SETCURRENTLANGTYPE, 0, L_PYTHON);
+		QCOMPARE(buffer->getLangType(), L_PYTHON);
+		send(WM_COMMAND, IDM_FILE_CLOSE);
+	}
+
+	// Delimiters of user defined languages from before 2.0 are six characters, of which a file can have fewer
+	void oldUserLanguageWithFewDelimiters()
+	{
+		NppParameters& params = NppParameters::getInstance();
+		const int nbLanguages = params.getNbUserLang();
+		const QString source = _files.filePath(QStringLiteral("oldLanguage.xml"));
+		writeFile(source, "<NotepadPlus><UserLang name=\"Old\" ext=\"oldudl\"><Settings><Global caseIgnored=\"no\" /></Settings>"
+			"<KeywordLists><Keywords name=\"Delimiters\">#</Keywords></KeywordLists><Styles /></UserLang></NotepadPlus>");
+		params.importUDLFromFile(source.toStdWString());
+		QCOMPARE(params.getNbUserLang(), nbLanguages + 1);
+
+		const QString exported = _files.filePath(QStringLiteral("oldLanguageExported.xml"));
+		QVERIFY(params.exportUDLToFile(nbLanguages, exported.toStdWString()));
+		const QByteArray saved = readFile(exported);
+		QVERIFY2(saved.contains("<Keywords name=\"Delimiters\">00# 01 02 03 04 05 06 07 08 09 10 11 12"), saved.constData());
+		params.removeUserLang(nbLanguages);
+		QCOMPARE(params.getNbUserLang(), nbLanguages);
+	}
+
 	void userDefinedLanguage()
 	{
 		const auto buttonIn = [](QWidget* dialog, int id) { return qobject_cast<QAbstractButton*>(nppFindControl(dialog, id)); };

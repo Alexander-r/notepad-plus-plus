@@ -135,4 +135,6 @@ inline constexpr std::pair<unsigned int, const wchar_t *> resource_strings[] = {
     {IDS_RESET_SETTINGS_CAPTION, L"Reset Settings"},
     {IDS_BOOKMARK_LINES_WITH_MISSPELLING, L"Bookmark Lines with Misspelling"},
     {IDS_DOWNLOAD_ERRORS_ENCOUNTERED, L"\nThe following errors were encountered:\n"},
+    {IDC_WARNING_NO_DICTIONARIES_TITLE, L"No dictionaries found"},
+    {IDC_WARNING_NO_DICTIONARIES_TEXT, L"No dictionaries found so the requested action could not be performed. Please add some dictionaries. (For Hunspell please use `Plugins->DSpellCheck->Change Current Language->Download More Languages...` to download new dictionaries)"},
 };

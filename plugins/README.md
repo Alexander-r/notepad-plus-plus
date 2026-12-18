@@ -9,7 +9,7 @@ code so that they can move to a repository of their own.
 | `NppConverter/` Converter | 4.7 | [npp-plugins/converter](https://github.com/npp-plugins/converter) at `d3837f3`, by Don Ho, GPL |
 | `NppExport/` NppExport | 0.4.0 | [chcg/NPP_ExportPlugin](https://github.com/chcg/NPP_ExportPlugin) at `ff15bcd` |
 | `NppExec/` NppExec | 0.8.12.1 | [d0vgan/nppexec](https://github.com/d0vgan/nppexec) at `7a5d279`, by Vitaliy Dovgan, GPL 3 |
-| `DSpellCheck/` DSpellCheck | 1.5.0 | [Predelnik/DSpellCheck](https://github.com/Predelnik/DSpellCheck) at `e214b57` (`v1.5.0`), by Sergey Semushin, GPL |
+| `DSpellCheck/` DSpellCheck | 1.5.0 | [Predelnik/DSpellCheck](https://github.com/Predelnik/DSpellCheck) at `e214b57` (`v1.5.0`), with the changes up to `a152beb13` that apply here, by Sergey Semushin, GPL |
 | `LanguageClient/` Language Client | | None: written for the Qt port, GPL 3 |
 | `Terminal/` Terminal | | None: written for the Qt port, GPL 3 |
 | `Golang/` Golang | | None: written for the Qt port, GPL 3 |
@@ -120,6 +120,10 @@ plugin has an option to leave it out, such as `-DNPP_PLUGIN_Golang=OFF`. `BUILD.
 - **Dictionaries:** downloads come only from GitHub (LibreOffice's dictionaries), as the FTP source and the zip files
   it gave are dropped. The user's dictionaries are in `plugins/Config/Hunspell` of the settings folder, as on
   Windows, and the system path defaults to `/usr/share/hunspell`, where distributions put theirs.
+- **After 1.5.0:** upstream's changes since that release are in, such as more languages, the messages for other plugins
+  (`DSpellCheck/include/PluginMsg.h`), the warning without dictionaries and the hidden setting
+  `always_suggest_capitilized_word` of `DSpellCheck.ini`, whose entry in upstream's menu has the ID after its own. Those
+  for the toolbar icon, the Windows speller, ARM64 and the folder of relative dictionary paths do not apply.
 - **Spellers:** Hunspell and Aspell, which is loaded from `libaspell.so.15` when installed. The Windows speller is
   not there.
 - **Words:** as on a Western Windows, East Asian characters do not count as letters, so they are never checked.

@@ -30,6 +30,7 @@
 #include "spellers/HunspellInterface.h"
 #include "spellers/LanguageInfo.h" // Qt port: for the dialogs' lists of languages, which GCC wants complete here
 #include "spellers/SpellerContainer.h"
+#include "spellers/LanguageInfo.h"
 #include "ui/AboutDialog.h"
 #include "ui/AspellOptionsDialog.h"
 #include "ui/ConnectionSettingsDialog.h"
@@ -41,6 +42,7 @@
 #include "ui/RemoveDictionariesDialog.h"
 #include "ui/SettingsDialog.h"
 #include "ui/SuggestionMenuButton.h"
+#include "PluginMsg.h"
 
 #include <chrono>
 
@@ -229,7 +231,20 @@ void notify(SCNotification *notify_code) { npp->notify(notify_code); }
 
 NppInterface &npp_interface() { return *npp; }
 
-void erase_misspellings() { spell_checker->erase_all_misspellings(); }
+static bool check_if_any_language_available() {
+  if (!speller_container->active_speller().get_language_list().empty())
+    return true;
+
+  MessageBox(npp->get_editor_hwnd(), rc_str(IDC_WARNING_NO_DICTIONARIES_TEXT).c_str(), rc_str(IDC_WARNING_NO_DICTIONARIES_TITLE).c_str(),
+             MB_OK | MB_ICONWARNING);
+  return false;
+}
+
+void erase_misspellings() {
+  if (!check_if_any_language_available())
+    return;
+  spell_checker->erase_all_misspellings();
+}
 
 void show_spell_check_menu_at_cursor() {
   // Qt port: a QMenu at the caret, whose items send their commands to Notepad++, as for TPM_RETURNCMD the result went
@@ -238,7 +253,7 @@ void show_spell_check_menu_at_cursor() {
   if (context_menu_handler->is_word_under_cursor_correct())
     return;
   QMenu menu(npp->get_view_hwnd());
-  MenuItem::append_to_menu(&menu, context_menu_handler->get_suggestion_menu_items());
+  MenuItem::append_to_menu(&menu, context_menu_handler->select_word_and_get_suggestion_menu_items());
 
   ACTIVE_VIEW_BLOCK(*npp);
   auto start = npp->get_selection_start();
@@ -251,6 +266,8 @@ void show_spell_check_menu_at_cursor() {
 }
 
 void replace_with_1st_suggestion() {
+  if (!check_if_any_language_available())
+    return;
   SpellCheckerHelpers::replace_current_word_with_topmost_suggestion(*npp, *spell_checker, *speller_container);
 }
 
@@ -267,11 +284,15 @@ void ignore_for_current_session() {
 }
 
 void copy_misspellings_to_clipboard() {
+  if (!check_if_any_language_available())
+    return;
   auto str = spell_checker->get_all_misspellings_as_string();
   QApplication::clipboard()->setText(qstr(str)); // Qt port: the clipboard of Qt
 }
 
 void mark_lines_with_misspelling() {
+  if (!check_if_any_language_available())
+    return;
   spell_checker->mark_lines_with_misspelling();
 }
 
@@ -315,9 +336,17 @@ void recheck_visible() {
   spell_checker->recheck_visible();
 }
 
-void find_next_mistake() { spell_checker->find_next_mistake(); }
+void find_next_mistake() {
+  if (!check_if_any_language_available())
+    return;
+  spell_checker->find_next_mistake();
+}
 
-void find_prev_mistake() { spell_checker->find_prev_mistake(); }
+void find_prev_mistake() {
+  if (!check_if_any_language_available())
+    return;
+  spell_checker->find_prev_mistake();
+}
 
 void quick_lang_change_context() {
   if (QMenu *menu = get_langs_sub_menu()) // Qt port: the submenu at the cursor, in place of TrackPopupMenu
@@ -450,7 +479,6 @@ void init_classes() {
   context_menu_handler = std::make_unique<ContextMenuHandler>(*settings, *speller_container, *npp, *spell_checker);
 
   suggestions_button = std::make_unique<SuggestionMenuButton>(static_cast<HINSTANCE>(h_module), npp_data.npp_handle, *npp, *context_menu_handler, *settings);
-  suggestions_button->do_dialog();
 
   settings_dlg = std::make_unique<SettingsDialog>(static_cast<HINSTANCE>(h_module), npp_data.npp_handle, *npp, *settings, *speller_container);
   download_dics_dlg = std::make_unique<DownloadDictionariesDialog>(static_cast<HINSTANCE>(h_module), npp_data.npp_handle, *settings, *speller_container);
@@ -783,9 +811,42 @@ void init_needed_dialogs(WPARAM w_param) {
   }
 }
 
+static bool process_internal_msg(const CommunicationInfo &communication_info) {
+  if (!settings || !speller_container || !communication_info.info) // Qt port: before Notepad++ is ready
+    return false;
+  switch (communication_info.internalMsg) {
+  case DSPELLCHECK_SETLANG_MSG: {
+    const auto *info = static_cast<DSpellCheckSetLangMsgInfo *>(communication_info.info);
+    const auto lang_list = speller_container->active_speller().get_language_list();
+    const bool exists = info->lang_name != nullptr &&
+                        std::any_of(lang_list.begin(), lang_list.end(), [info](const LanguageInfo &lang) { return lang.orig_name == info->lang_name; });
+    if (exists)
+      settings->modify()->get_active_language() = info->lang_name;
+    if (info->was_success != nullptr)
+      *info->was_success = exists;
+    return true;
+  }
+  case DSPELLCHECK_GETLANGUAGELIST_MSG: {
+    const auto *info = static_cast<DSpellCheckGetLanguageListMsgInfo *>(communication_info.info);
+    if (info->language_callback == nullptr)
+      return false;
+    for (auto &lang : speller_container->active_speller().get_language_list())
+      info->language_callback(info->payload, lang.orig_name.c_str());
+    return true;
+  }
+  case DSPELLCHECK_ENABLESPELLCHECK_MSG: {
+    const auto *info = static_cast<DSpellCheckEnableSpellCheckMsgInfo *>(communication_info.info);
+    settings->modify(SettingsModificationStyle::ignore_file_errors)->data.auto_check_text = info->enabled;
+    return true;
+  }
+  default:
+    return false;
+  }
+}
+
 extern "C" __declspec(dllexport) LRESULT
 // ReSharper disable once CppInconsistentNaming
-messageProc(UINT message, WPARAM w_param, LPARAM /*l_param*/) {
+messageProc(UINT message, WPARAM w_param, LPARAM l_param) {
   // NOLINT
   switch (message) {
   case WM_MOVE:
@@ -797,6 +858,11 @@ messageProc(UINT message, WPARAM w_param, LPARAM /*l_param*/) {
       init_needed_dialogs(w_param);
       context_menu_handler->process_menu_result(w_param);
     }
+    return FALSE;
+  }
+  case NPPM_MSGTOPLUGIN: {
+    if (const auto *info = reinterpret_cast<const CommunicationInfo *>(l_param))
+      return process_internal_msg(*info) ? TRUE : FALSE;
   }
   break;
   }

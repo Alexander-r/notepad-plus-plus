@@ -26,7 +26,6 @@ class ContextMenuHandler;
 
 class SuggestionMenuButton : public StaticDialog {
 public:
-  void do_dialog();
   int get_result() const;
   bool is_pressed() const;
   SuggestionMenuButton(HINSTANCE h_inst, HWND parent, NppInterface &npp,

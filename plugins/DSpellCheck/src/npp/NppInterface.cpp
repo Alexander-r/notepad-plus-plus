@@ -277,7 +277,10 @@ std::optional<TextPosition> NppInterface::char_position_from_global_point(int x,
     return std::nullopt;
   const auto *scroll_area = qobject_cast<const QAbstractScrollArea *>(hwnd);
   const QPoint p = scroll_area != nullptr ? scroll_area->viewport()->mapFromGlobal(global) : hwnd->mapFromGlobal(global);
-  return send_msg_to_scintilla(SCI_CHARPOSITIONFROMPOINTCLOSE, p.x(), p.y());
+  const auto result = send_msg_to_scintilla(SCI_CHARPOSITIONFROMPOINTCLOSE, p.x(), p.y());
+  if (result < 0) // the point is outside the window or not close to any characters
+    return std::nullopt;
+  return result;
 }
 
 TextPosition NppInterface::char_position_from_point(const POINT &pnt) const {

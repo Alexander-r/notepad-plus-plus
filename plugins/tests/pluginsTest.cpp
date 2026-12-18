@@ -2,8 +2,11 @@
 // menu, with their dialogs and panels.
 //
 // Set NPP_TEST_PLUGINS_DIR=dir for pictures of the plugins' panels. Set NPP_TEST_CONVERTER_INI=1 to start with a
-// converter.ini of the user's own, in place of the one that Converter writes the first time.
+// converter.ini of the user's own, in place of the one that Converter writes the first time, and NPP_TEST_SPELLING_INI=1
+// with a DSpellCheck.ini that has its less used settings.
 
+#include <QMouseEvent>
+#include <QCursor>
 #include <QAbstractButton>
 #include <QAbstractScrollArea>
 #include <QAction>
@@ -46,6 +49,7 @@ constexpr unsigned int NPE_STATEREADY = 0x01;
 
 #include <ScintillaEditBase.h>
 
+#include "PluginMsg.h"
 #include "Notepad_plus_Window.h"
 #include "Notepad_plus_msgs.h"
 #include "NppControls.h"
@@ -109,6 +113,7 @@ private:
 	HWND _main = nullptr;
 	HWND _sub = nullptr;
 	const bool _hasUserIni = qEnvironmentVariableIsSet("NPP_TEST_CONVERTER_INI");
+	const bool _hasSpellingIni = qEnvironmentVariableIsSet("NPP_TEST_SPELLING_INI");
 
 	HWND window() const { return _npp->getHSelf(); }
 	QMainWindow* mainWindow() const { return _npp->mainWindow(); }
@@ -355,6 +360,12 @@ private slots:
 			const QString configDir = _home.path() + QStringLiteral("/.config/notepad++/plugins/Config");
 			QVERIFY(QDir().mkpath(configDir));
 			QVERIFY(writeFile(configDir + QStringLiteral("/converter.ini"), userConverterIni));
+		}
+		if (_hasSpellingIni)
+		{
+			// The button in place of the context menu, and no dictionaries of the system
+			QVERIFY(writeFile(_home.path() + QStringLiteral("/.config/notepad++/plugins/Config/DSpellCheck.ini"), "[SpellCheck]\nSuggestions_Control=0\n"
+				"always_suggest_capitilized_word=1\nSystem_Hunspell_Path=" + _files.path().toUtf8() + "/none\n"));
 		}
 
 		// The menu bar stays in the window, where the tests find the plugins, and the file dialogs are Qt's, which the
@@ -753,6 +764,139 @@ private slots:
 		QTRY_VERIFY(!isMarked(5));
 		const QString userDictionary = pluginsConfigDir() + QStringLiteral("/Hunspell/en_GB.usr");
 		QTRY_VERIFY(readFile(userDictionary).contains("blix\n"));
+	}
+
+	// What other plugins can ask for, as DSpellCheck/include/PluginMsg.h has it
+	void dspellcheckMessages()
+	{
+		newDocument("hello wrold");
+		QTRY_VERIFY_WITH_TIMEOUT(isMarked(6), 5000);
+		const auto ask = [this](long message, void* info)
+		{
+#ifdef Q_OS_WIN
+			const wchar_t* module = L"DSpellCheck.dll";
+#else
+			const wchar_t* module = L"DSpellCheck.so";
+#endif
+			CommunicationInfo communication{ message, L"test", info };
+			return send(NPPM_MSGTOPLUGIN, reinterpret_cast<WPARAM>(module), reinterpret_cast<LPARAM>(&communication)) != 0;
+		};
+
+		QStringList languages;
+		DSpellCheckGetLanguageListMsgInfo list{ [](void* payload, const wchar_t* name) { static_cast<QStringList*>(payload)->append(QString::fromWCharArray(name)); }, &languages };
+		QVERIFY(ask(DSPELLCHECK_GETLANGUAGELIST_MSG, &list));
+		QVERIFY2(languages.contains(QStringLiteral("en_GB")), qPrintable(languages.join(u',')));
+
+		bool isSet = true;
+		DSpellCheckSetLangMsgInfo language{ L"xx_XX", &isSet };
+		QVERIFY(ask(DSPELLCHECK_SETLANG_MSG, &language));
+		QVERIFY(!isSet);
+		language.lang_name = L"en_GB";
+		QVERIFY(ask(DSPELLCHECK_SETLANG_MSG, &language));
+		QVERIFY(isSet);
+		QTRY_VERIFY_WITH_TIMEOUT(isMarked(6), 5000);
+
+		DSpellCheckEnableSpellCheckMsgInfo checking{ false };
+		QVERIFY(ask(DSPELLCHECK_ENABLESPELLCHECK_MSG, &checking));
+		QTRY_VERIFY(!isMarked(6));
+		checking.enabled = true;
+		QVERIFY(ask(DSPELLCHECK_ENABLESPELLCHECK_MSG, &checking));
+		QTRY_VERIFY_WITH_TIMEOUT(isMarked(6), 3000);
+
+		// Neither of these is to bring it down
+		QVERIFY(ask(DSPELLCHECK_SETLANG_MSG, nullptr));
+		QVERIFY(ask(1234, &checking));
+	}
+
+	// With the settings of initTestCase for NPP_TEST_SPELLING_INI
+	void dspellcheckButtonAndCapitalized()
+	{
+		if (!_hasSpellingIni)
+			QSKIP("runs as pluginsSpellingSettings, with settings of its own");
+		newDocument("wrold hello");
+		sci(SCI_SETEMPTYSELECTION, 1);
+		QTRY_VERIFY_WITH_TIMEOUT(isMarked(0), 5000);
+
+		// The button comes for the word under the mouse, and for none where there is no text
+		QWidget* text = qobject_cast<QAbstractScrollArea*>(currentEditor())->viewport();
+		const auto button = [text]() -> QWidget*
+		{
+			const QList<QWidget*> children = text->findChildren<QWidget*>(Qt::FindDirectChildrenOnly);
+			for (QWidget* child : children)
+			{
+				if (child->property("nppId").isValid() && child->isVisible())
+					return child;
+			}
+			return nullptr;
+		};
+		const auto moveTo = [text](const QPoint& point)
+		{
+			QCursor::setPos(text->mapToGlobal(point));
+			QMouseEvent move(QEvent::MouseMove, point, text->mapToGlobal(point), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+			QApplication::sendEvent(text, &move);
+			QTest::qWait(100);
+		};
+		moveTo(QPoint(text->width() / 2, text->height() - 20));
+		QVERIFY(!button());
+		moveTo(QPoint(static_cast<int>(sci(SCI_POINTXFROMPOSITION, 0, 2)), static_cast<int>(sci(SCI_POINTYFROMPOSITION, 0, 2)) + 5));
+		QVERIFY(button());
+
+		QCOMPARE(button()->size(), QSize(15, 15));
+		{
+			const QImage picture = button()->grab().toImage();
+			QSet<QRgb> colours;
+			for (int x = 0; x < picture.width(); ++x)
+				colours.insert(picture.pixel(x, picture.height() / 2));
+			QVERIFY(colours.size() > 1); // its arrow
+		}
+
+		// Clicking it opens the suggestions
+		QStringList items;
+		QTimer::singleShot(0, mainWindow(), [this, &items]()
+		{
+			if (auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget()))
+			{
+				items = itemsOf(menu);
+				menu->close();
+			}
+		});
+		QTest::mouseClick(button(), Qt::LeftButton);
+		QCOMPARE(items.value(0), QStringLiteral("world"));
+
+		// The word with a capital follows the suggestions, and is what it puts in
+		items.clear();
+		QTimer::singleShot(0, mainWindow(), [this, &items]()
+		{
+			auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+			if (!menu)
+				return;
+			items = itemsOf(menu);
+			if (QAction* action = actionOf(menu, QStringLiteral("Wrold")))
+				action->trigger();
+			menu->close();
+		});
+		trigger(QStringLiteral("DSpellCheck"), QStringLiteral("Show Suggestions Menu at Cursor"));
+		QCOMPARE(items.mid(0, 2), QStringList({ QStringLiteral("world"), QStringLiteral("Wrold") }));
+		QTRY_COMPARE(editorText(), QByteArray("Wrold hello"));
+	}
+
+	void dspellcheckWithoutDictionaries()
+	{
+		if (!_hasSpellingIni)
+			QSKIP("runs as pluginsSpellingSettings, with settings of its own");
+		for (const char* file : { "en_GB.aff", "en_GB.dic" })
+			QVERIFY(QFile::remove(pluginsConfigDir() + QStringLiteral("/Hunspell/") + QLatin1String(file)));
+		trigger(QStringLiteral("DSpellCheck"), QStringLiteral("Reload Hunspell Dictionaries"));
+		for (const char* item : { "Find Next Misspelling", "Find Previous Misspelling", "Copy All Misspelled Words to Clipboard", "Bookmark Lines with Misspelling",
+			"Erase All Misspelled Words" })
+		{
+			whileModal([](QWidget* modal)
+			{
+				auto* box = qobject_cast<QMessageBox*>(modal);
+				QVERIFY(box);
+				QVERIFY2(box->text().startsWith(QStringLiteral("No dictionaries found")), qPrintable(box->text()));
+			}, [this, item]() { trigger(QStringLiteral("DSpellCheck"), QString::fromLatin1(item)); });
+		}
 	}
 
 	void dspellcheckSettings()

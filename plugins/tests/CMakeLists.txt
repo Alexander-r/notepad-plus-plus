@@ -8,6 +8,7 @@ if(TARGET mimeTools AND TARGET NppConverter AND TARGET NppExport AND TARGET DSpe
 		RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
 		ENABLE_EXPORTS ON) # SendMessage for the plugins, as the program has it
 	target_link_libraries(pluginsTest PRIVATE nppapp Qt6::Test Qt6::Network)
+	target_include_directories(pluginsTest PRIVATE ${NPP_PLUGINS_DIR}/DSpellCheck/include) # the messages it takes
 	target_compile_definitions(pluginsTest PRIVATE NPP_PLUGINS_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 	add_dependencies(pluginsTest notepad++ mimeTools NppConverter NppExport DSpellCheck LanguageClient)
 
@@ -17,6 +18,10 @@ if(TARGET mimeTools AND TARGET NppConverter AND TARGET NppExport AND TARGET DSpe
 	# Converter with a converter.ini of the user's own
 	add_test(NAME pluginsConverterSettings COMMAND pluginsTest converterSettingsFile asciiToHex)
 	set_tests_properties(pluginsConverterSettings PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;NPP_TEST_CONVERTER_INI=1" TIMEOUT 60)
+
+	# DSpellCheck with its less used settings
+	add_test(NAME pluginsSpellingSettings COMMAND pluginsTest dspellcheckButtonAndCapitalized dspellcheckWithoutDictionaries)
+	set_tests_properties(pluginsSpellingSettings PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;NPP_TEST_SPELLING_INI=1" TIMEOUT 60)
 endif()
 
 # The Language Client with a server of its own for the test, and with clangd and gopls where they are installed
