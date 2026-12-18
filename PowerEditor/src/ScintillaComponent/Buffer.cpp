@@ -179,7 +179,7 @@ void Buffer::setUnicodeMode(UniMode mode)
 void Buffer::setLangType(LangType lang, const wchar_t* userLangName)
 {
 	auto langVal = static_cast<int>(lang);
-	if (langVal < L_TEXT)
+	if (langVal < L_TEXT || langVal >= NppParameters::getInstance().L_END)
 		return;
 
 	if (lang == _lang && lang != L_USER)
