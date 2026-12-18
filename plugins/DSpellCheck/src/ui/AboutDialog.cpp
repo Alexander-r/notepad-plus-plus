@@ -39,6 +39,8 @@ void AboutDialog::update_compiler_version() {
   compiler_name = wstring_printf(L"Clang %d.%d.%d", __clang_major__, __clang_minor__, __clang_patchlevel__);
 #elif defined(__GNUC__)
   compiler_name = wstring_printf(L"GCC %d.%d.%d", __GNUC__, __GNUC_MINOR__, __GNUC_PATCHLEVEL__);
+#elif defined(_MSC_VER)
+  compiler_name = wstring_printf(L"Visual C++ %d.%d", _MSC_VER / 100, _MSC_VER % 100);
 #endif
   auto str = wstring_printf(rc_str(IDS_BUILT_WITH_PS).c_str(), compiler_name.c_str());
   if (auto *label = item_as<QLabel>(IDC_COMPILER_TEXT))

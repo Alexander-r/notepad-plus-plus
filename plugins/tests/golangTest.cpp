@@ -1055,7 +1055,7 @@ private slots:
 			{
 				for (const QByteArray& child : readFile(tasks + u'/' + task + QStringLiteral("/children")).simplified().split(' '))
 				{
-					if (QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(QString::fromLatin1(child))) == there + u"/program")
+					if (QFile::symLinkTarget(QStringLiteral("/proc/%1/exe").arg(QString::fromLatin1(child))) == there + QStringLiteral("/program"))
 						*process = QString::fromLatin1(child);
 				}
 			}

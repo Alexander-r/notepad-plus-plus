@@ -22,7 +22,7 @@
 // registered message to a window.
 #include <atomic>
 
-namespace concurrency {
+namespace tasks { // not concurrency, which Visual C++'s own library has even without <ppltasks.h>
 class cancellation_token {
 public:
   explicit cancellation_token(std::shared_ptr<const std::atomic<bool>> canceled) : m_canceled(std::move(canceled)) {}
@@ -40,8 +40,7 @@ public:
 private:
   std::shared_ptr<std::atomic<bool>> m_canceled = std::make_shared<std::atomic<bool>>(false);
 };
-} // namespace concurrency
-namespace Concurrency = concurrency;
+} // namespace tasks
 
 // Qt port: runs the task on the plugin's threads, and the callback on the GUI thread
 void run_in_background(std::function<void()> task);
@@ -57,7 +56,7 @@ public:
 
 class TaskWrapper {
 private:
-  using AliveStatusType = std::shared_ptr<concurrency::cancellation_token_source>;
+  using AliveStatusType = std::shared_ptr<tasks::cancellation_token_source>;
   using Self = TaskWrapper;
 
 public:

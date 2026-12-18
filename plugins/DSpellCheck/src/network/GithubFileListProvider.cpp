@@ -46,7 +46,7 @@ void GitHubFileListProvider::update_file_list() {
   using task_result_t = std::variant<std::monostate, std::vector<FileDescription>, std::string /*error*/>;
   // TODO: possibly separate settings required for proxy connection to a struct to pass them instead of whole settings
   auto task = [root_path = m_root_path, proxy_string, default_timeout, settings_data = m_settings.data
-      ](Concurrency::cancellation_token token) -> task_result_t {
+      ](tasks::cancellation_token token) -> task_result_t {
     try {
       auto inet = create_global_handle(settings_data);
       const auto url_to_json = [&](const std::wstring &path) {
@@ -131,7 +131,7 @@ WinInet::UrlHandle GitHubFileListProvider::create_url_handle(const Settings::Dat
   return url_handle;
 }
 
-std::optional<std::string> GitHubFileListProvider::download_dictionary_impl(const Concurrency::cancellation_token &token, const std::wstring &aff_filepath,
+std::optional<std::string> GitHubFileListProvider::download_dictionary_impl(const tasks::cancellation_token &token, const std::wstring &aff_filepath,
                                                                             const std::wstring &target_path,
                                                                             std::shared_ptr<ProgressData> progress_data,
                                                                             std::vector<std::wstring> &downloaded_file_names, const Settings::Data &
@@ -180,7 +180,7 @@ public:
 void GitHubFileListProvider::download_dictionary(const std::wstring &aff_filepath, const std::wstring &target_path,
                                                  std::shared_ptr<ProgressData> progress_data) {
   m_download_file_task.do_deferred(
-      [=, settings_data = m_settings.data](Concurrency::cancellation_token token) -> DownloadResult {
+      [=, settings_data = m_settings.data](tasks::cancellation_token token) -> DownloadResult {
         std::vector<std::wstring> downloaded_filenames;
         bool cancelled = false;
         try {

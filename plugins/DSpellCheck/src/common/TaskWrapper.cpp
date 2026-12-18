@@ -46,8 +46,8 @@ TaskWrapper::~TaskWrapper() {
 }
 
 void TaskWrapper::reset_alive_status() {
-  m_alive_status = {new concurrency::cancellation_token_source(), [](
-                    concurrency::cancellation_token_source *source) {
+  m_alive_status = {new tasks::cancellation_token_source(), [](
+                    tasks::cancellation_token_source *source) {
                       source->cancel();
                       delete source;
                     }};

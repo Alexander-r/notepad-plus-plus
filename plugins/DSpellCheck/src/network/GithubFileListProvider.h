@@ -32,7 +32,7 @@ public:
 private:
   static WinInet::GlobalHandle create_global_handle(const Settings::Data &settings_data);
   static WinInet::UrlHandle create_url_handle(const Settings::Data &settings_data, const WinInet::GlobalHandle &global_handle, const wchar_t *url);
-  static std::optional<std::string> download_dictionary_impl(const Concurrency::cancellation_token &token, const std::wstring &aff_filepath,
+  static std::optional<std::string> download_dictionary_impl(const tasks::cancellation_token &token, const std::wstring &aff_filepath,
                                                              const std::wstring &target_path, std::shared_ptr<ProgressData> progress_data,
                                                              std::vector<std::wstring> &downloaded_file_names, const
                                                              Settings::Data &settings_data, bool &cancelled);

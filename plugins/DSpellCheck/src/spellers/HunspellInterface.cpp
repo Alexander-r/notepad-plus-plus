@@ -49,10 +49,17 @@ std::vector<char> read_file_data(const wchar_t *file_path) {
   auto fp = _wfopen(file_path, L"rb");
   if (!fp)
     return {};
-  fseeko(fp, 0, SEEK_END); // Qt port: fseeko and ftello, in place of _fseeki64 and _ftelli64
+  // Qt port: POSIX has the functions for large files under other names
+#ifdef _WIN32
+  _fseeki64(fp, 0, SEEK_END);
+  auto size = static_cast<size_t>(_ftelli64(fp));
+  _fseeki64(fp, 0, SEEK_SET);
+#else
+  fseeko(fp, 0, SEEK_END);
   auto size = static_cast<size_t>(ftello(fp));
-  std::vector<char> res(size + 1);
   fseeko(fp, 0, SEEK_SET);
+#endif
+  std::vector<char> res(size + 1);
   if (fread(res.data(), 1, size, fp) != size) {
     fclose(fp);
     return {};
@@ -188,7 +195,7 @@ DicInfo *HunspellInterface::create_hunspell(const AvailableLangInfo &lang_info) 
 
   new_empty_dic.loading_task = TaskWrapper(m_npp_window);
   new_empty_dic.loading_task->do_deferred(
-      [lang_info, dic_dir = m_dic_dir, user_dict_path = m_user_dic_path](concurrency::cancellation_token) {
+      [lang_info, dic_dir = m_dic_dir, user_dict_path = m_user_dic_path](tasks::cancellation_token) {
         auto aff_path = lang_info.full_path + L".aff";
         auto dic_path = lang_info.full_path + L".dic";
         auto aff_buf_ansi = to_hunspell_path(aff_path);

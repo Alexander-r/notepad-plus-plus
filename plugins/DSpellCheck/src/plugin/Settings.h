@@ -23,7 +23,7 @@
 
 #include <regex>
 #include <variant>
-#include <experimental/string>
+#include <string>
 
 class IniWorker;
 

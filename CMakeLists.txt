@@ -5,9 +5,17 @@
 #   ctest --test-dir build --output-on-failure
 #   cmake --install build                       # to CMAKE_INSTALL_PREFIX, /usr/local by default
 #   DESTDIR=staging cmake --install build --prefix /usr   # staged for a package
+#
+# On Windows, with Qt's folder in CMAKE_PREFIX_PATH. See "The Qt port" in BUILD.md for this and what follows.
+#
+# The plugins that come with Notepad++ can be left out, all of them with -DNPP_BUILD_PLUGINS=OFF, or one with the option
+# of its name, such as -DNPP_PLUGIN_Golang=OFF. They are listed in plugins/CMakeLists.txt.
 
 cmake_minimum_required(VERSION 3.21)
-project(NotepadPlusPlus VERSION 8.9.8.1 LANGUAGES C CXX)
+if(POLICY CMP0177) # installing in "./folder", as on Windows
+	cmake_policy(SET CMP0177 NEW)
+endif()
+project(NotepadPlusPlus VERSION 8.9.9.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,7 +25,12 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 	set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
 endif()
 
-option(NPP_BUILD_TESTS "Build the test suites" ON)
+if(WIN32)
+	option(NPP_BUILD_TESTS "Build the test suites, which have not been ported to Windows" OFF)
+else()
+	option(NPP_BUILD_TESTS "Build the test suites" ON)
+endif()
+option(NPP_BUILD_PLUGINS "Build the plugins that come with Notepad++. Each also has an option of its own, NPP_PLUGIN_<name>" ON)
 
 set(npp_qt_components Core Gui Widgets Core5Compat Network PrintSupport)
 if(NPP_BUILD_TESTS)
@@ -29,6 +42,7 @@ find_package(Qt6 REQUIRED COMPONENTS ${npp_qt_components})
 # Windows has it. Elsewhere the data go in share/notepad++ and the plugins in lib/notepad++/plugins, which the program
 # finds from its own folder, so that an installation can move.
 include(GNUInstallDirs)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/NppWindows.cmake)
 if(WIN32)
 	set(NPP_INSTALL_BINDIR .)
 	set(NPP_INSTALL_DATADIR .)
@@ -78,7 +92,9 @@ if(NPP_BUILD_TESTS)
 endif()
 
 # The plugins that come with Notepad++, built into bin/plugins. They are kept apart, to have a repository of their own.
-add_subdirectory(plugins)
+if(NPP_BUILD_PLUGINS)
+	add_subdirectory(plugins)
+endif()
 
 if(NPP_DEPLOY_QT)
 	set(NPP_BUNDLE_DIR "${CMAKE_BINARY_DIR}/bundle/Notepad++" CACHE PATH "Where the bundle target puts the program with Qt")
@@ -87,5 +103,8 @@ if(NPP_DEPLOY_QT)
 		COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}" --config $<CONFIG> --prefix "${NPP_BUNDLE_DIR}"
 		COMMENT "Installing Notepad++ with Qt in ${NPP_BUNDLE_DIR}"
 		VERBATIM)
-	add_dependencies(bundle notepad++ npp_plugins)
+	add_dependencies(bundle notepad++)
+	if(TARGET npp_plugins)
+		add_dependencies(bundle npp_plugins)
+	endif()
 endif()

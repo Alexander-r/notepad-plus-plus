@@ -28,6 +28,9 @@
 #include <QTextStream>
 #include <QVariant>
 #include <QStyleHints>
+#ifdef _WIN32
+#include <QSettings>
+#endif
 #include <QWidget>
 
 #include <algorithm>
@@ -275,8 +278,35 @@ namespace NppDarkMode
 	// Always the desktop's style, to look native. Set once, so that light and dark mode have the same layout.
 	static void installStyle()
 	{
-		QApplication::setStyle(new NppStyle(QApplication::style() ? QApplication::style()->objectName() : QString()));
+		QString name = QApplication::style() ? QApplication::style()->objectName() : QString();
+#ifdef _WIN32
+		// The style of Windows 10 has Windows draw the controls, which are always light, with the text of a dark palette
+		if (name.startsWith(QStringLiteral("windows")) && name != QStringLiteral("windows11") && qEnvironmentVariableIsEmpty("QT_STYLE_OVERRIDE"))
+			name = QStringLiteral("fusion");
+#endif
+		QApplication::setStyle(new NppStyle(name));
 	}
+
+#ifdef _WIN32
+	static bool isWindowsDark()
+	{
+		const QSettings settings(QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"), QSettings::NativeFormat);
+		return settings.value(QStringLiteral("AppsUseLightTheme"), 1).toInt() == 0;
+	}
+
+	// Windows has colours for both modes, and Qt takes those of the one asked for, also for the title bars and for the
+	// style of Windows 11, which does not go by the palette alone. Qt tells of this as of a change of the desktop's theme,
+	// which leads back here, so it is only asked for when it is another than before.
+	static void requestWindowsColours(bool useDark)
+	{
+		static Qt::ColorScheme requested = Qt::ColorScheme::Unknown; // that of the desktop
+		const Qt::ColorScheme wanted = (useDark == isWindowsDark()) ? Qt::ColorScheme::Unknown : (useDark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+		if (wanted == requested)
+			return;
+		requested = wanted;
+		QGuiApplication::styleHints()->setColorScheme(wanted);
+	}
+#endif
 
 	static Colors colorsOf(const QPalette& palette)
 	{
@@ -351,6 +381,10 @@ namespace NppDarkMode
 		static const bool isStyleInstalled = (installStyle(), true);
 		Q_UNUSED(isStyleInstalled);
 
+#ifdef _WIN32
+		requestWindowsColours(useDark);
+#endif
+
 		// Back to the desktop's palette, which an empty one means, so that it also follows a change of the desktop's theme
 		qApp->setProperty("KDE_COLOR_SCHEME_PATH", QVariant());
 		QApplication::setPalette(QPalette());
@@ -389,9 +423,13 @@ namespace NppDarkMode
 	// palette to see them, so a refresh has to follow when Notepad++ has its own.
 	bool desktopPrefersDark()
 	{
+#ifdef _WIN32
+		return isWindowsDark(); // the palette may be the one that was asked for
+#else
 		qApp->setProperty("KDE_COLOR_SCHEME_PATH", QVariant());
 		QApplication::setPalette(QPalette());
 		return QApplication::palette().color(QPalette::Window).lightness() < 128;
+#endif
 	}
 
 	void initDarkMode()
