@@ -2660,6 +2660,35 @@ private slots:
 		QCOMPARE(params.getNbUserLang(), nbLanguages);
 	}
 
+	// With as many user defined languages as there can be, removing one wrote past the end of their list
+	void removeUserLanguageFromFullList()
+	{
+		NppParameters& params = NppParameters::getInstance();
+		const int nbLanguages = params.getNbUserLang();
+		QByteArray xml = "<NotepadPlus>";
+		for (int i = nbLanguages; i < NB_MAX_USER_LANG; ++i)
+		{
+			xml += "<UserLang name=\"Full" + QByteArray::number(i) + "\" ext=\"\" udlVersion=\"2.1\"><Settings><Global caseIgnored=\"no\" />"
+				"</Settings><KeywordLists /><Styles /></UserLang>";
+		}
+		xml += "</NotepadPlus>";
+		const QString source = _files.filePath(QStringLiteral("fullList.xml"));
+		writeFile(source, xml);
+		params.importUDLFromFile(source.toStdWString());
+		QCOMPARE(params.getNbUserLang(), NB_MAX_USER_LANG);
+
+		// The ones after the removed one move up
+		const std::wstring lastName = params.getULCFromIndex(NB_MAX_USER_LANG - 1)->getName();
+		params.removeUserLang(nbLanguages);
+		QCOMPARE(params.getNbUserLang(), NB_MAX_USER_LANG - 1);
+		QCOMPARE(std::wstring(params.getULCFromIndex(NB_MAX_USER_LANG - 2)->getName()), lastName);
+		QVERIFY(!params.getULCFromIndex(NB_MAX_USER_LANG - 1));
+
+		while (params.getNbUserLang() > nbLanguages)
+			params.removeUserLang(nbLanguages);
+		QCOMPARE(params.getNbUserLang(), nbLanguages);
+	}
+
 	void userDefinedLanguage()
 	{
 		const auto buttonIn = [](QWidget* dialog, int id) { return qobject_cast<QAbstractButton*>(nppFindControl(dialog, id)); };

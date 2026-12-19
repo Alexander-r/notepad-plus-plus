@@ -1046,7 +1046,7 @@ void WordStyleDlg::setVisualFromStyleList()
 
 	//-- font size
 	int iFontSize = 0;
-	if (style._fontSize != STYLE_NOT_USED && style._fontSize < 100) // style._fontSize has only 2 digits
+	if (style._fontSize != STYLE_NOT_USED && style._fontSize >= 0 && style._fontSize < 100) // style._fontSize has only 2 digits
 	{
 		iFontSize = _hFontSizeCombo->findText(QString::number(style._fontSize));
 		if (iFontSize == -1)
