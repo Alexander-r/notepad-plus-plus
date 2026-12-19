@@ -150,6 +150,7 @@ namespace golang
 		void setState(State state);
 		void finish(const QString& how);
 		void loadStack();
+		void setVariableIn(int container, const QString& name, const Variable& variable, const QString& value, ValueAnswer answer);
 		static Variable variableFrom(const QJsonObject& json, int container);
 
 		Process* _delve = nullptr;
@@ -189,6 +190,7 @@ namespace golang
 		QList<Goroutine> _goroutines;
 		QList<Frame> _frames;
 		int _goroutine = 0;
+		int _stoppedGoroutine = 0; // where the program has stopped, while another one may be chosen
 		int _frame = 0;
 		bool _isConfigured = false;
 		bool _choosesGoroutine = false;

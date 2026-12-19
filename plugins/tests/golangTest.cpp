@@ -119,7 +119,8 @@ func main() {
 		}
 	case "workers":
 		results := make(chan int)
-		for id := 1; id <= 2; id++ {
+		n := 2 // as in sum()
+		for id := 1; id <= n; id++ {
 			go func() {
 				results <- sum(id)
 			}()
@@ -133,6 +134,8 @@ func main() {
 		p := point{1, 2, "first"}
 		list := make([]int, 250)
 		list[120] = 7
+		n := 6 // as in sum()
+		_ = n
 		result := sum(5)
 		fmt.Println("result", result, p.Name, list[120], os.Getenv("SAMPLE"), os.Getenv("GOPATH"))
 		fmt.Fprintln(os.Stderr, "an error at main.go:17")
@@ -868,6 +871,23 @@ private slots:
 		QTRY_VERIFY(debugOutput().contains(QStringLiteral("X cannot be changed")));
 		QTRY_COMPARE(value(QStringLiteral("X")), QStringLiteral("1"));
 
+		// Of two variables with the same name, the one of the chosen function, and only from a plain value
+		change(QStringLiteral("n"), QStringLiteral("n + 1"));
+		QTRY_VERIFY(debugOutput().contains(QStringLiteral("n cannot be changed: other variables can only be used in the function where")));
+		QTRY_COMPARE(value(QStringLiteral("n")), QStringLiteral("6"));
+		change(QStringLiteral("n"), QStringLiteral("-0x10"));
+		QTRY_COMPARE(value(QStringLiteral("n")), QStringLiteral("-16"));
+		auto* frames = part<QTreeWidget>("goFrames");
+		const auto choose = [frames](int frame)
+		{
+			QTest::mouseClick(frames->viewport(), Qt::LeftButton, Qt::NoModifier, frames->visualItemRect(frames->topLevelItem(frame)).center());
+		};
+		choose(0);
+		QTRY_COMPARE(value(QStringLiteral("n")), QStringLiteral("5"));
+		choose(1);
+		QTRY_COMPARE(value(QStringLiteral("n")), QStringLiteral("-16"));
+		row(tree, QStringLiteral("p"))->setExpanded(true);
+
 		// A long list comes in parts
 		row(tree, QStringLiteral("list"))->setExpanded(true);
 		QTreeWidgetItem* part2 = nullptr;
@@ -1011,10 +1031,31 @@ private slots:
 		for (int i = 0; i < choice->count(); ++i)
 			main = choice->itemText(i).startsWith(QStringLiteral("[Go 1]")) ? i : main;
 		QVERIFY(main >= 0);
-		choice->setCurrentIndex(main);
-		emit choice->activated(main);
+		const int stopped = choice->currentIndex();
+		const auto choose = [choice](int goroutine)
+		{
+			choice->setCurrentIndex(goroutine);
+			emit choice->activated(goroutine);
+		};
+		QTRY_VERIFY(!value(QStringLiteral("n")).isEmpty());
+		const QString n = value(QStringLiteral("n"));
+		choose(main);
 		QTRY_COMPARE(caretLine(), lineOf(mainSource, "both := <-results"));
 		QTRY_VERIFY(value(QStringLiteral("results")).startsWith(QStringLiteral("chan int")));
+		// Its variables, and not those of the same name where the program has stopped
+		QTRY_COMPARE(value(QStringLiteral("n")), QStringLiteral("2"));
+		change(QStringLiteral("n"), QStringLiteral("0x7")); // so that 7 is Delve's answer and not what was typed
+		QTRY_COMPARE(value(QStringLiteral("n")), QStringLiteral("7"));
+		// The innermost function of this goroutine is not where the program has stopped either
+		QTest::mouseClick(frames->viewport(), Qt::LeftButton, Qt::NoModifier, frames->visualItemRect(frames->topLevelItem(0)).center());
+		const QTreeWidgetItem* locals = part<QTreeWidget>("goVariables")->topLevelItem(0);
+		QTRY_VERIFY(value(QStringLiteral("n")).isEmpty() && locals->childCount() > 0);
+		const QString inner = locals->child(0)->text(0);
+		change(inner, QStringLiteral("n + 1"));
+		QTRY_VERIFY2(debugOutput().contains(inner + QStringLiteral(" cannot be changed: other variables can only be used in")), qPrintable(debugOutput()));
+		choose(stopped);
+		QTRY_COMPARE(frames->topLevelItem(0)->text(0), QStringLiteral("main.sum"));
+		QTRY_COMPARE(value(QStringLiteral("n")), n);
 		stopDebugging();
 		open(mainPath(), line);
 		trigger(QStringLiteral("Toggle Breakpoint"));

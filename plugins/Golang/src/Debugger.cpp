@@ -469,7 +469,7 @@ void Debugger::handleEvent(const QString& event, const QJsonObject& body)
 		if (_state == State::ending)
 			return;
 		++_moment;
-		_goroutine = body[u"threadId"].toInt();
+		_goroutine = _stoppedGoroutine = body[u"threadId"].toInt();
 		if (_temporary.isValid())
 		{
 			const QString path = _temporary.path;
@@ -794,16 +794,59 @@ void Debugger::evaluate(const QString& expression, const QString& context, Value
 
 void Debugger::setVariable(const Variable& variable, const QString& value, ValueAnswer answer)
 {
+	const auto refuse = [&variable, &answer](const QString& why)
+	{
+		Variable same = variable;
+		same.value = why;
+		answer(false, same);
+	};
+	// Delve before 1.27.2 looks for the variable, and for what is in the new value, in the function where the program has stopped. From
+	// another one it would not find them, or change another variable of that name. An address is the same everywhere.
+	if ((_frame == 0 && _goroutine == _stoppedGoroutine) || variable.expression.isEmpty())
+	{
+		setVariableIn(variable.container, variable.name, variable, value, answer);
+		return;
+	}
+	if (variable.value.startsWith(u'"')) // for which Delve calls a function of the program
+	{
+		refuse(tr("a text can only be changed in the function where the program has stopped, the first one in the list"));
+		return;
+	}
+	static const QRegularExpression names(QStringLiteral(R"((?<![\w.'\\])(?!(?:true|false|nil)\b)[^\W\d]\w*)"), QRegularExpression::UseUnicodePropertiesOption);
+	if (names.match(value).hasMatch())
+	{
+		refuse(tr("other variables can only be used in the function where the program has stopped, the first one in the list"));
+		return;
+	}
+	evaluate(QStringLiteral("unsafe.Pointer(&%1)").arg(variable.expression), QStringLiteral("watch"), [this, variable, value, answer](bool isValid, const Variable& place)
+	{
+		static const QRegularExpression number(QStringLiteral("0x[0-9a-f]+"));
+		const QString address = number.match(place.value).captured();
+		if (!isValid || address.isEmpty())
+		{
+			answer(false, place);
+			return;
+		}
+		evaluate(QStringLiteral("(*\"%1\")(%2)").arg(variable.type, address), QStringLiteral("watch"), [this, variable, value, answer](bool isValid, const Variable& pointer)
+		{
+			if (isValid)
+				setVariableIn(pointer.reference, QString(), variable, value, answer); // what it points to has no name
+			else
+				answer(false, pointer);
+		});
+	});
+}
+
+void Debugger::setVariableIn(int container, const QString& name, const Variable& variable, const QString& value, ValueAnswer answer)
+{
 	const int moment = _moment;
-	request(QStringLiteral("setVariable"), { { QStringLiteral("variablesReference"), variable.container }, { QStringLiteral("name"), variable.name },
+	request(QStringLiteral("setVariable"), { { QStringLiteral("variablesReference"), container }, { QStringLiteral("name"), name },
 		{ QStringLiteral("value"), value } }, [this, moment, variable, answer](bool isSuccess, const QJsonObject& body)
 	{
 		if (moment != _moment)
 			return;
 		Variable changed = variable;
 		changed.value = isSuccess ? body[u"value"].toString() : body[u"error"].toObject()[u"format"].toString().remove(QStringLiteral("Unable to set variable: "));
-		if (!isSuccess && changed.value.contains(u"topmost stack frame"))
-			changed.value = tr("a text can only be changed in the function where the program has stopped, the first one in the list");
 		answer(isSuccess, changed);
 	});
 }

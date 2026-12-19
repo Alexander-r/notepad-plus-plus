@@ -59,7 +59,8 @@ starts, and of any other process. Goroutines, heap and garbage collections are t
 - A program gets pipes rather than a terminal. One that draws on the whole screen needs the Terminal plugin.
 - A profile of a program is written when `main()` returns or with Stop, so one that ends through `os.Exit` or `log.Fatal`
   has none.
-- Delve changes numbers and the like in any frame, but texts only in the innermost one, and no whole structs.
+- Numbers and the like can be changed in any frame, but texts only in the innermost one, and no whole structs. A new value can
+  only use other variables in the innermost frame.
 - Closing Notepad++ ends the programs that run, without asking.
 - A remote program has no input or output here, and SSH cannot ask for a password, so it needs a key.
 - What gopls finds too, as `go vet` and staticcheck do, is only underlined by the Language Client where that has a server.
@@ -69,6 +70,7 @@ starts, and of any other process. Goroutines, heap and garbage collections are t
 
 - `Ide` does the commands. `Process` is a program in a process group of its own, `Debugger` the conversation with Delve over
   the Debug Adapter Protocol. Delve calls back on a Unix socket in a private folder, and the program's input is a pipe. On Windows it calls back on a port of this computer.
+  Delve before 1.27.2 changes variables in the innermost frame only, so those of another frame or goroutine are changed by their address.
 - `GoOutput` reads what Go's programs write, and `Settings` has the projects. Both need neither Notepad++ nor Go, and
   `test/unitTest.cpp` tests them.
 - `EditorMarks` has the fifth margin of the editors, which Notepad++ leaves free, with nine of the markers for plugins, and
