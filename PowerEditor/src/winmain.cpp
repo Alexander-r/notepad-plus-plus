@@ -205,12 +205,12 @@ int getGhostTypingSpeedFromParam(ParamVector & params)
 	std::wstring speedStr;
 	if (!getParamValFromString(L"-qSpeed", params, speedStr))
 		return -1;
-	
+
 	int speed = -1;
 	try {
-		speed = std::stoi(speedStr);
+		speed = std::stoi(speedStr, 0);
 	}
-	catch (const std::exception&) // not a number, or too large
+	catch (...)
 	{
 		return -1;
 	}

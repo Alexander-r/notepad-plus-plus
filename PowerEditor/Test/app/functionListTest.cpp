@@ -28,6 +28,29 @@ private:
 		return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 	}
 
+	// Runs the application on a document with the settings of a home folder, and gives what it exports
+	static QByteArray exportedFunctions(const QTemporaryDir& home, const QStringList& arguments, const QString& document)
+	{
+		QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+		environment.insert(QStringLiteral("HOME"), home.path());
+		environment.insert(QStringLiteral("XDG_CONFIG_HOME"), home.filePath(QStringLiteral(".config")));
+		environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+
+		QProcess application;
+		application.setProcessEnvironment(environment);
+		application.setProcessChannelMode(QProcess::MergedChannels);
+		application.start(QStringLiteral(NPP_APPLICATION), QStringList{ QStringLiteral("-export=functionList") } + arguments + QStringList{ document });
+		if (!application.waitForFinished(30000) || application.exitStatus() != QProcess::NormalExit)
+			return {}; // still running, which ends with the process object, or crashed
+		return readAll(document + QStringLiteral(".result.json"));
+	}
+
+	static bool writeFile(const QString& path, const QByteArray& content)
+	{
+		QFile file(path);
+		return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+	}
+
 private slots:
 	void initTestCase()
 	{
@@ -84,35 +107,59 @@ private slots:
 		text.replace("\r\n", "\n");
 		if (isCrlf)
 			text.replace("\n", "\r\n");
-		QFile copy(document);
-		QVERIFY(copy.open(QIODevice::WriteOnly));
-		copy.write(text);
-		copy.close();
-
-		QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-		environment.insert(QStringLiteral("HOME"), _home.path());
-		environment.insert(QStringLiteral("XDG_CONFIG_HOME"), _home.filePath(QStringLiteral(".config")));
-		environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+		QVERIFY(writeFile(document, text));
 
 		const QString languageArgument = language.startsWith(QStringLiteral("udl-"))
 			? QStringLiteral("-udl=") + language.mid(4)
 			: QStringLiteral("-l") + language;
 
-		QProcess application;
-		application.setProcessEnvironment(environment);
-		application.setProcessChannelMode(QProcess::MergedChannels);
-		application.start(QStringLiteral(NPP_APPLICATION), { QStringLiteral("-export=functionList"), languageArgument, document });
-		QVERIFY2(application.waitForFinished(30000), qPrintable(sample));
-
-		const QString resultPath = document + QStringLiteral(".result.json");
-		QVERIFY2(QFile::exists(resultPath), qPrintable(sample));
+		const QByteArray result = exportedFunctions(_home, { languageArgument }, document);
+		QVERIFY2(!result.isEmpty(), qPrintable(sample));
 
 		const QByteArray expected = normalized(readAll(QDir(sample).filePath(QStringLiteral("unitTest.expected.result"))));
-		const QByteArray generated = normalized(readAll(resultPath));
+		const QByteArray generated = normalized(result);
 		QVERIFY(!expected.isEmpty());
 		if (generated != expected)
 			qWarning("Generated for %s:\n%s", qPrintable(sample), generated.left(600).constData());
 		QCOMPARE(generated, expected);
+	}
+
+	// A parser of the user with an empty expression for its classes searched for them forever
+	void emptyClassExpression()
+	{
+		QTemporaryDir home;
+		QVERIFY(home.isValid());
+		const QString parsers = home.filePath(QStringLiteral(".config/notepad++/functionList"));
+		QVERIFY(QDir().mkpath(parsers));
+		QVERIFY(writeFile(parsers + QStringLiteral("/java.xml"), "<NotepadPlus><functionList><parser id=\"java\" displayName=\"Java\">"
+			"<classRange mainExpr=\"\"><function mainExpr=\"\\w+\\(\" /></classRange>"
+			"<function mainExpr=\"\\w+\\(\"><functionName><nameExpr expr=\"\\w+\" /></functionName></function>"
+			"</parser></functionList></NotepadPlus>"));
+		const QString document = home.filePath(QStringLiteral("Sample.java"));
+		QVERIFY(writeFile(document, "class Sample {\n\tvoid work() {\n\t}\n}\n"));
+
+		// The functions outside of classes are still found
+		const QByteArray result = exportedFunctions(home, { QStringLiteral("-ljava") }, document);
+		QVERIFY2(result.contains("\"work\""), result.constData());
+	}
+
+	// A speed that is not a number, or too large for one, ended the program
+	void badGhostTypingSpeed_data()
+	{
+		QTest::addColumn<QString>("argument");
+		QTest::newRow("not a number") << QStringLiteral("-qSpeedfast");
+		QTest::newRow("too large") << QStringLiteral("-qSpeed99999999999999999999");
+	}
+
+	void badGhostTypingSpeed()
+	{
+		QFETCH(QString, argument);
+		QTemporaryDir home;
+		QVERIFY(home.isValid());
+		const QString document = home.filePath(QStringLiteral("sample.cpp"));
+		QVERIFY(writeFile(document, "int main()\n{\n}\n"));
+		const QByteArray result = exportedFunctions(home, { argument, QStringLiteral("-lcpp") }, document);
+		QVERIFY2(result.contains("\"main\""), result.constData());
 	}
 };
 

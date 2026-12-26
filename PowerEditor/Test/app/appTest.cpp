@@ -590,6 +590,10 @@ private slots:
 		buttonsConf.write("<NotepadPlus><ToolBarIcons icoFolderName=\"testSet\" /></NotepadPlus>");
 		buttonsConf.close();
 
+		// A theme that cannot be read
+		QVERIFY(QDir().mkpath(configDir + QStringLiteral("/themes")));
+		writeFile(configDir + QStringLiteral("/themes/Unreadable.xml"), "<NotepadPlus><LexerStyles>");
+
 		// The shortcuts.xml of a user who has the macro recorded on Windows, after the default macro
 		QByteArray shortcuts(SHORTCUT_XML_CONTENT);
 		const qsizetype macrosEnd = shortcuts.indexOf("\t</Macros>");
@@ -2246,8 +2250,22 @@ private slots:
 		cancel->click();
 		QCOMPARE(editorStyle(SCI_STYLEGETBACK, 32), lightBackground);
 
-		// Saving writes the theme's file
+		// A theme that cannot be read leaves the current one, where saving crashed
 		command(IDM_LANGSTYLE_CONFIG_DLG);
+		const int currentTheme = themes->currentIndex();
+		const int unreadable = themes->findText(QStringLiteral("Unreadable"));
+		QVERIFY(unreadable > 0);
+		QVERIFY(unreadable != currentTheme);
+		answerModalDialog(IDOK);
+		themes->setCurrentIndex(unreadable);
+		Q_EMIT themes->activated(unreadable);
+		QVERIFY(_asked);
+		QVERIFY2(_asked->contains(QStringLiteral("Unreadable.xml")), qPrintable(*_asked));
+		QCOMPARE(themes->currentIndex(), currentTheme);
+		QVERIFY(!save->isEnabled());
+		QCOMPARE(editorStyle(SCI_STYLEGETBACK, 32), lightBackground);
+
+		// Saving writes the theme's file
 		selectStyle(QStringLiteral("C++"), QStringLiteral("INSTRUCTION WORD"));
 		QCOMPARE(pickColour(foreground, RGB(0, 128, 64)), true);
 		auto* userKeywords = qobject_cast<QPlainTextEdit*>(nppFindControl(dialog, IDC_USER_KEYWORDS_EDIT));
