@@ -669,7 +669,12 @@ intptr_t GeneralSubDlg::onCommand(WPARAM wParam, LPARAM lParam)
 								// Change the language 
 								if (localizationSwitcher.switchToLang(langName.c_str()))
 								{
-									::SendMessage(mainWindow(), NPPM_INTERNAL_RELOADNATIVELANG, TRUE, 0);
+									if (!::SendMessage(mainWindow(), NPPM_INTERNAL_RELOADNATIVELANG, TRUE, 0))
+									{
+										const int enIndex = findComboItem(IDC_COMBO_LOCALIZATION, L"English");
+										if (enIndex != -1)
+											combo(IDC_COMBO_LOCALIZATION)->setCurrentIndex(enIndex);
+									}
 									_hParent->update();
 								}
 							}

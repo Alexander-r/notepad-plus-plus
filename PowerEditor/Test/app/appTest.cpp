@@ -594,6 +594,10 @@ private slots:
 		QVERIFY(QDir().mkpath(configDir + QStringLiteral("/themes")));
 		writeFile(configDir + QStringLiteral("/themes/Unreadable.xml"), "<NotepadPlus><LexerStyles>");
 
+		// A translation that cannot be read, found before the real one of that language
+		QVERIFY(QDir().mkpath(configDir + QStringLiteral("/unreadable")));
+		writeFile(configDir + QStringLiteral("/unreadable/zulu.xml"), "<NotepadPlus><Native-Langue name=\"Zulu\" filename=\"zulu.xml\">");
+
 		// The shortcuts.xml of a user who has the macro recorded on Windows, after the default macro
 		QByteArray shortcuts(SHORTCUT_XML_CONTENT);
 		const qsizetype macrosEnd = shortcuts.indexOf("\t</Macros>");
@@ -636,6 +640,7 @@ private slots:
 		_dialogFontSize = qEnvironmentVariableIntValue("NPP_TEST_DIALOG_FONT_SIZE");
 		if (_dialogFontSize > 0)
 			NppParameters::getInstance().getNppGUI()._fontDlgSize = static_cast<WORD>(_dialogFontSize);
+		QVERIFY(NppParameters::getInstance().getLocalizationSwitcher().addLanguageFromXml(toW(configDir + QStringLiteral("/unreadable/zulu.xml"))));
 		_npp = std::make_unique<Notepad_plus_Window>();
 		_npp->init(nullptr, nullptr, L"", &_params);
 		mainWindow()->resize(1000, 700);
@@ -5993,6 +5998,65 @@ QT_WARNING_POP
 		const LRESULT secondLine = ::SendMessage(currentEditor(), SCI_POSITIONFROMLINE, 1, 0);
 		QCOMPARE(styleAt(secondLine + 5), static_cast<LRESULT>(SCE_R_IDENTIFIER));
 		command(IDM_FILE_CLOSE);
+	}
+
+	// Every ampersand of a name is doubled in the tab's text, however many there are
+	void ampersandsInTabName()
+	{
+		const QString name = QString(200, QLatin1Char('&')) + QStringLiteral(" a & b.txt");
+		openWithContent(name, "text\n");
+		const QString expected = QString(name).replace(QLatin1Char('&'), QStringLiteral("&&"));
+		bool isFound = false;
+		for (const QTabBar* bar : mainWindow()->findChildren<QTabBar*>())
+		{
+			for (int i = 0; i < bar->count(); ++i)
+				isFound = isFound || bar->tabText(i) == expected;
+		}
+		QVERIFY(isFound);
+		command(IDM_FILE_CLOSE);
+	}
+
+	// Choosing a translation that cannot be read goes back to English, in the list as well. The user interface stays in
+	// English after this, read from its file, so it comes late.
+	void unreadableTranslation()
+	{
+		QWidget* dialog = preferencesAt(QStringLiteral("General"));
+		QVERIFY(dialog);
+		auto* languages = qobject_cast<QComboBox*>(nppFindControl(dialog, IDC_COMBO_LOCALIZATION));
+		QVERIFY(languages);
+		const QString french = QStringLiteral("Français");
+		const auto choose = [languages](const QString& language)
+		{
+			const int index = languages->findText(language);
+			languages->setCurrentIndex(index);
+			Q_EMIT languages->activated(index);
+		};
+		const auto fileMenu = [this]() { return mainWindow()->menuBar()->actions().constFirst()->text(); };
+		const auto translationFile = [this]()
+		{
+			char name[MAX_PATH]{};
+			send(NPPM_GETNATIVELANGFILENAME, MAX_PATH, reinterpret_cast<LPARAM>(name));
+			return QByteArray(name);
+		};
+
+		choose(french);
+		QCOMPARE(languages->currentText(), french);
+		QCOMPARE(fileMenu(), QStringLiteral("&Fichier"));
+		QCOMPARE(translationFile(), QByteArray("french.xml"));
+
+		choose(QStringLiteral("Zulu"));
+		QCOMPARE(languages->currentText(), QStringLiteral("English"));
+		QVERIFY(NppParameters::getInstance().getNativeLang());
+		QCOMPARE(fileMenu(), QStringLiteral("&File"));
+		QCOMPARE(translationFile(), QByteArray("english.xml"));
+
+		// And the next one still works
+		choose(french);
+		QCOMPARE(languages->currentText(), french);
+		QCOMPARE(fileMenu(), QStringLiteral("&Fichier"));
+		choose(QStringLiteral("English"));
+		QCOMPARE(fileMenu(), QStringLiteral("&File"));
+		dialog->hide();
 	}
 
 	// After an exception, the modified documents are saved in a folder of their own. This renames them, so it comes last.
