@@ -97,3 +97,16 @@ if(TARGET ChangeMarks AND TARGET Golang AND TARGET LanguageClient)
 	add_test(NAME changeMarksRestored COMMAND changeMarksTest restored)
 	set_tests_properties(changeMarksRestored PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;NPP_TEST_RESTORED_SESSION=1" TIMEOUT 60)
 endif()
+
+# The plugins that work on a document's text
+if(TARGET nppAutoDetectIndent AND TARGET NPPJSONViewer AND TARGET XMLTools AND TARGET LanguageClient)
+	qt_add_executable(textPluginsTest textPluginsTest.cpp)
+	set_target_properties(textPluginsTest PROPERTIES
+		AUTOMOC ON
+		RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+		ENABLE_EXPORTS ON)
+	target_link_libraries(textPluginsTest PRIVATE nppapp Qt6::Test)
+	add_dependencies(textPluginsTest notepad++ nppAutoDetectIndent NPPJSONViewer XMLTools LanguageClient)
+	add_test(NAME textPlugins COMMAND textPluginsTest)
+	set_tests_properties(textPlugins PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+endif()

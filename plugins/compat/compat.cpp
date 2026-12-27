@@ -206,14 +206,18 @@ namespace
 		QDateTime modified;
 		qint64 size = -1;
 		QStringList lines;
+		bool isUnsaved = false; // changed in a batch, which writes it when it ends
 	};
 
 	QMutex g_iniLock;
+	std::map<QString, IniFile> g_iniFiles;
+	int g_iniBatches = 0;
 
 	IniFile& iniFile(const QString& path)
 	{
-		static std::map<QString, IniFile> files;
-		IniFile& file = files[path];
+		IniFile& file = g_iniFiles[path];
+		if (file.isUnsaved)
+			return file;
 		const QFileInfo info(path);
 		const QDateTime modified = info.exists() ? info.lastModified() : QDateTime();
 		const qint64 size = info.exists() ? info.size() : -1;
@@ -244,6 +248,9 @@ namespace
 
 	bool saveIniFile(const QString& path, IniFile& file)
 	{
+		file.isUnsaved = g_iniBatches > 0;
+		if (file.isUnsaved)
+			return true;
 		QSaveFile out(path);
 		if (!out.open(QIODevice::WriteOnly))
 			return false;
@@ -420,6 +427,8 @@ BOOL WritePrivateProfileString(const wchar_t* section, const wchar_t* key, const
 	}
 
 	const QString line = keyName + u'=' + QString::fromWCharArray(value);
+	if (found >= 0 && file.lines[found] == line)
+		return TRUE;
 	if (found >= 0)
 		file.lines[found] = line;
 	else if (begin >= 0)
@@ -435,4 +444,22 @@ BOOL WritePrivateProfileString(const wchar_t* section, const wchar_t* key, const
 		file.lines << u'[' + sectionName + u']' << line;
 	}
 	return saveIniFile(path, file) ? TRUE : FALSE;
+}
+
+NppCompatIniBatch::NppCompatIniBatch()
+{
+	QMutexLocker lock(&g_iniLock);
+	++g_iniBatches;
+}
+
+NppCompatIniBatch::~NppCompatIniBatch()
+{
+	QMutexLocker lock(&g_iniLock);
+	if (--g_iniBatches > 0)
+		return;
+	for (auto& [path, file] : g_iniFiles)
+	{
+		if (file.isUnsaved)
+			saveIniFile(path, file);
+	}
 }

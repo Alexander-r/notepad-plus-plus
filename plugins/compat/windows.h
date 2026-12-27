@@ -129,6 +129,16 @@ DWORD GetPrivateProfileString(const wchar_t* section, const wchar_t* key, const 
 UINT GetPrivateProfileInt(const wchar_t* section, const wchar_t* key, int defaultValue, const wchar_t* fileName);
 BOOL WritePrivateProfileString(const wchar_t* section, const wchar_t* key, const wchar_t* value, const wchar_t* fileName);
 
+// While one exists, the values written are kept, and the last to go writes each file once. For code that writes many.
+class NppCompatIniBatch
+{
+public:
+	NppCompatIniBatch();
+	~NppCompatIniBatch();
+	NppCompatIniBatch(const NppCompatIniBatch&) = delete;
+	NppCompatIniBatch& operator=(const NppCompatIniBatch&) = delete;
+};
+
 // A message box with the buttons and icon of the type, giving back which button was pressed
 int MessageBox(HWND parent, const wchar_t* text, const wchar_t* title, UINT type);
 int MessageBoxA(HWND parent, const char* text, const char* title, UINT type);

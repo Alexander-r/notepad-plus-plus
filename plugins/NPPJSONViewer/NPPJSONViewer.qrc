@@ -1,0 +1,9 @@
+<RCC>
+  <qresource prefix="/NPPJSONViewer">
+    <file alias="Icon.ico">res/Icon.ico</file>
+    <file alias="Refresh.ico">res/Refresh.ico</file>
+    <file alias="format.ico">res/format.ico</file>
+    <file alias="search.ico">res/search.ico</file>
+    <file alias="validate.ico">res/validate.ico</file>
+  </qresource>
+</RCC>

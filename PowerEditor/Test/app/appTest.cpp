@@ -2395,10 +2395,10 @@ private slots:
 			QCOMPARE(table->rowCount(), 1);
 			QCOMPARE(table->item(0, 1)->text(), QString());
 			QVERIFY(info->toPlainText().contains(QStringLiteral("No shortcut conflicts")));
-			whileModal([](QWidget* editor) { acceptShortcut(editor, true, true, true, QStringLiteral("K")); },
+			whileModal([](QWidget* editor) { acceptShortcut(editor, true, true, true, QStringLiteral("Q")); },
 				[&]() { buttonIn(dialog, IDM_BABYGRID_MODIFY)->click(); });
-			QCOMPARE(table->item(0, 1)->text(), QStringLiteral("Ctrl+Alt+Shift+K"));
-			QCOMPARE(nppFindMenuAction(mainMenu, IDM_FILE_SAVECOPYAS)->shortcut(), QKeySequence(QStringLiteral("Ctrl+Alt+Shift+K")));
+			QCOMPARE(table->item(0, 1)->text(), QStringLiteral("Ctrl+Alt+Shift+Q"));
+			QCOMPARE(nppFindMenuAction(mainMenu, IDM_FILE_SAVECOPYAS)->shortcut(), QKeySequence(QStringLiteral("Ctrl+Alt+Shift+Q")));
 
 			// A key used elsewhere is marked, and the information says where
 			const QColor plainRow = table->item(0, 0)->background().color();

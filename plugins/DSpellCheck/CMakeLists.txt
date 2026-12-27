@@ -42,13 +42,9 @@ if(NOT DSPELLCHECK_HUNSPELL)
 	set(DSPELLCHECK_HUNSPELL dspellcheckHunspell)
 endif()
 
-# iconv is in the C library on Linux. Windows has none, and one that CMake finds there can be of a program built with
-# another compiler, so it is always win-iconv, which converts with Windows' own functions.
+# iconv is in the C library on Linux, and on Windows it is the copy in deps/ (see ../CMakeLists.txt)
 if(WIN32)
-	add_library(dspellcheckIconv STATIC deps/win-iconv/win_iconv.c deps/win-iconv/iconv.h)
-	target_include_directories(dspellcheckIconv PUBLIC deps/win-iconv)
-	target_compile_definitions(dspellcheckIconv PUBLIC WINICONV_CONST= PRIVATE _CRT_SECURE_NO_WARNINGS) # char**, as other iconvs take
-	set(DSPELLCHECK_ICONV dspellcheckIconv)
+	set(DSPELLCHECK_ICONV npp_iconv)
 else()
 	find_package(Iconv REQUIRED)
 	set(DSPELLCHECK_ICONV Iconv::Iconv)

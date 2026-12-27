@@ -363,6 +363,7 @@ private:
 	HMENU _hAccelMenu = nullptr;
 	HWND _hMenuParent = nullptr;
 	std::vector<QAction*> _hiddenActions; // commands with a shortcut but no menu item
+	std::vector<QKeySequence> _takenKeys; // by the commands so far
 
 	void applyCommand(const CommandShortcut& csc);
 };

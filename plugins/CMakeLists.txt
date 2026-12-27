@@ -45,7 +45,7 @@ set(NPP_PLUGINS_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 include(${NPP_SOURCE_DIR}/cmake/NppWindows.cmake)
 
 # The plugins, each of which is left out with its option off
-set(NPP_PLUGINS mimeTools NppConverter NppExport DSpellCheck NppExec LanguageClient Terminal Golang ChangeMarks)
+set(NPP_PLUGINS mimeTools NppConverter NppExport DSpellCheck NppExec LanguageClient Terminal Golang ChangeMarks nppAutoDetectIndent NPPJSONViewer XMLTools)
 set(npp_plugins_not_on_windows NppExec Terminal) # they run programs in ways that only Unix has
 foreach(plugin IN LISTS NPP_PLUGINS)
 	if(WIN32 AND plugin IN_LIST npp_plugins_not_on_windows)
@@ -117,6 +117,14 @@ endfunction()
 if(WIN32)
 	# SendMessage(), from the program that loads the plugin, and the plugin's own file
 	npp_add_windows_code(npp_plugin_host ${NPP_SOURCE_DIR}/PowerEditor/src/NppQt/NppPluginHost.cpp)
+
+	# iconv, which is in the C library on Linux. Windows has none, and one that CMake finds there can be of a program built
+	# with another compiler, so it is always win-iconv, which converts with Windows' own functions.
+	set(npp_iconv_dir ${NPP_PLUGINS_DIR}/DSpellCheck/deps/win-iconv)
+	add_library(npp_iconv STATIC EXCLUDE_FROM_ALL ${npp_iconv_dir}/win_iconv.c ${npp_iconv_dir}/iconv.h)
+	set_target_properties(npp_iconv PROPERTIES POSITION_INDEPENDENT_CODE ON)
+	target_include_directories(npp_iconv PUBLIC ${npp_iconv_dir})
+	target_compile_definitions(npp_iconv PUBLIC WINICONV_CONST= PRIVATE _CRT_SECURE_NO_WARNINGS) # char**, as other iconvs take
 endif()
 
 # A plugin as Notepad++ looks for it: plugins/Name/Name.so, or Name.dll on Windows, built and installed

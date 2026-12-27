@@ -595,6 +595,7 @@ void Accelerator::updateFullMenu()
 		return;
 
 	NppParameters& nppParam = NppParameters::getInstance();
+	_takenKeys.clear();
 
 	for (const CommandShortcut& command : nppParam.getUserShortcuts())
 		applyCommand(command);
@@ -620,15 +621,23 @@ void Accelerator::applyCommand(const CommandShortcut& csc)
 		cmdID == IDM_SEARCH_FINDNEXT || cmdID == IDM_SEARCH_FINDPREV || cmdID == IDM_SEARCH_FINDINCREMENT;
 	const Qt::ShortcutContext context = isSearchCommand ? Qt::ApplicationShortcut : Qt::WindowShortcut;
 
+	// Of commands with the same keys the first one gets them, as in an accelerator table. Qt would run none of them.
+	const bool isTaken = !keys.isEmpty() && std::find(_takenKeys.begin(), _takenKeys.end(), keys) != _takenKeys.end();
+	if (!keys.isEmpty() && !isTaken)
+		_takenKeys.push_back(keys);
+
 	if (QAction* action = nppFindMenuAction(_hAccelMenu, cmdID))
 	{
 		action->setShortcut(keys);
-		action->setShortcutContext(context);
-		_hMenuParent->addAction(action); // a hidden menu bar would otherwise take its shortcuts along
+		action->setShortcutContext(isTaken ? Qt::WidgetShortcut : context); // the menu shows the keys all the same
+		if (isTaken)
+			_hMenuParent->removeAction(action);
+		else
+			_hMenuParent->addAction(action); // a hidden menu bar would otherwise take its shortcuts along
 		return;
 	}
 
-	if (keys.isEmpty())
+	if (keys.isEmpty() || isTaken)
 		return;
 
 	auto* action = new QAction(_hMenuParent);

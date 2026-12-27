@@ -1,0 +1,42 @@
+<RCC>
+  <qresource prefix="/XMLTools">
+    <file alias="CheckXml_DM.ico">res/CheckXml_DM.ico</file>
+    <file alias="CheckXml.ico">res/CheckXml.ico</file>
+    <file alias="Comment_DM.ico">res/Comment_DM.ico</file>
+    <file alias="Comment.ico">res/Comment.ico</file>
+    <file alias="CurrentXPath_DM.ico">res/CurrentXPath_DM.ico</file>
+    <file alias="CurrentXPath.ico">res/CurrentXPath.ico</file>
+    <file alias="CurrentXPathNS_DM.ico">res/CurrentXPathNS_DM.ico</file>
+    <file alias="CurrentXPathNS.ico">res/CurrentXPathNS.ico</file>
+    <file alias="EscapeXml_DM.ico">res/EscapeXml_DM.ico</file>
+    <file alias="EscapeXml.ico">res/EscapeXml.ico</file>
+    <file alias="EvaluateXPath_DM.ico">res/EvaluateXPath_DM.ico</file>
+    <file alias="EvaluateXPath.ico">res/EvaluateXPath.ico</file>
+    <file alias="First_DM.ico">res/First_DM.ico</file>
+    <file alias="First.ico">res/First.ico</file>
+    <file alias="Last_DM.ico">res/Last_DM.ico</file>
+    <file alias="Last.ico">res/Last.ico</file>
+    <file alias="Linearize_DM.ico">res/Linearize_DM.ico</file>
+    <file alias="Linearize.ico">res/Linearize.ico</file>
+    <file alias="Next_DM.ico">res/Next_DM.ico</file>
+    <file alias="Next.ico">res/Next.ico</file>
+    <file alias="Options_DM.ico">res/Options_DM.ico</file>
+    <file alias="Options.ico">res/Options.ico</file>
+    <file alias="PrettyPrintAttr_DM.ico">res/PrettyPrintAttr_DM.ico</file>
+    <file alias="PrettyPrintAttr.ico">res/PrettyPrintAttr.ico</file>
+    <file alias="PrettyPrint_DM.ico">res/PrettyPrint_DM.ico</file>
+    <file alias="PrettyPrint.ico">res/PrettyPrint.ico</file>
+    <file alias="PrettyPrintIndentOnly_DM.ico">res/PrettyPrintIndentOnly_DM.ico</file>
+    <file alias="PrettyPrintIndentOnly.ico">res/PrettyPrintIndentOnly.ico</file>
+    <file alias="Previous_DM.ico">res/Previous_DM.ico</file>
+    <file alias="Previous.ico">res/Previous.ico</file>
+    <file alias="Uncomment_DM.ico">res/Uncomment_DM.ico</file>
+    <file alias="Uncomment.ico">res/Uncomment.ico</file>
+    <file alias="UnescapeXml_DM.ico">res/UnescapeXml_DM.ico</file>
+    <file alias="UnescapeXml.ico">res/UnescapeXml.ico</file>
+    <file alias="ValidateXml_DM.ico">res/ValidateXml_DM.ico</file>
+    <file alias="ValidateXml.ico">res/ValidateXml.ico</file>
+    <file alias="XslTransform_DM.ico">res/XslTransform_DM.ico</file>
+    <file alias="XslTransform.ico">res/XslTransform.ico</file>
+  </qresource>
+</RCC>
