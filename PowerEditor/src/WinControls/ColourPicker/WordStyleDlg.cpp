@@ -302,8 +302,7 @@ void WordStyleDlg::onCancel()
 		NppParameters& nppParamInst = NppParameters::getInstance();
 		if (_restoreInvalid)
 		{
-			wstring str(nppParamInst.getNppGUI()._themeName);
-			nppParamInst.reloadStylers(str.c_str());
+			nppParamInst.reloadStylers(nppParamInst.getNppGUI()._themeName.c_str());
 			loadLangListFromNppParam();
 		}
 
@@ -321,6 +320,10 @@ void WordStyleDlg::onCancel()
 			lsArray = _lsArray = _styles2restored;
 		}
 
+		// restore _themeName, changed by switchToTheme(). Otherwise the next save would make the theme that was just
+		// cancelled the current one
+		_themeName = nppParamInst.getNppGUI()._themeName;
+
 		restoreGlobalOverrideValues();
 		nppParamInst.initTabCustomColors();
 		nppParamInst.initFindDlgStatusMsgCustomColors();
@@ -330,8 +333,6 @@ void WordStyleDlg::onCancel()
 		_isThemeDirty = false;
 		setVisualFromStyleList();
 
-		// Otherwise the next save would make the theme that was just cancelled the current one
-		_themeName = nppParamInst.getNppGUI()._themeName;
 		_hSwitch2ThemeCombo->setCurrentIndex(_currentThemeIndex);
 		::SendMessage(_hParent, WM_UPDATESCINTILLAS, _isThemeChanged, 0);
 		::SendMessage(_hParent, WM_UPDATEMAINMENUBITMAPS, 0, 0);
@@ -705,12 +706,11 @@ bool WordStyleDlg::switchToTheme()
 {
 	const int iSel = _hSwitch2ThemeCombo->currentIndex();
 
-	wstring prevThemeName(_themeName);
-	_themeName.clear();
+	const std::wstring prevThemeName = _themeName;
 
 	NppParameters& nppParamInst = NppParameters::getInstance();
 	ThemeSwitcher & themeSwitcher = nppParamInst.getThemeSwitcher();
-	pair<wstring, wstring> & themeInfo = themeSwitcher.getElementFromIndex(iSel);
+	const std::pair<std::wstring, std::wstring>& themeInfo = themeSwitcher.getElementFromIndex(iSel);
 	_themeName = themeInfo.second;
 
 	if (_isThemeDirty)

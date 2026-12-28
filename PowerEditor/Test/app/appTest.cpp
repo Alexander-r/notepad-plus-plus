@@ -612,13 +612,19 @@ private slots:
 			const QString second = _files.filePath(QStringLiteral("sessionTwo.txt"));
 			writeFile(first, "one\n");
 			writeFile(second, "two\n");
+
+			// A file that was deleted, and only its snapshot is left
+			const QString deleted = _files.filePath(QStringLiteral("sessionDeleted.txt"));
+			const QString backup = configDir + QStringLiteral("/backup/sessionDeleted.txt@2026-12-24_004028");
+			QVERIFY(QDir().mkpath(configDir + QStringLiteral("/backup")));
+			writeFile(backup, "three\n");
 			QFile config(_home.path() + QStringLiteral("/.config/notepad++/config.xml"));
 			QVERIFY(config.open(QIODevice::WriteOnly));
 			config.write(QStringLiteral("<NotepadPlus><GUIConfigs /><History nbMaxFile=\"10\" inSubMenu=\"no\" customLength=\"-1\"><File filename=\"%1\" /></History></NotepadPlus>").arg(first).toUtf8());
 			config.close();
 			QFile session(_home.path() + QStringLiteral("/.config/notepad++/session.xml"));
 			QVERIFY(session.open(QIODevice::WriteOnly));
-			session.write(QStringLiteral("<NotepadPlus><Session activeView=\"0\"><mainView activeIndex=\"1\"><File firstVisibleLine=\"0\" xOffset=\"0\" scrollWidth=\"100\" startPos=\"0\" endPos=\"0\" selMode=\"0\" offset=\"0\" wrapCount=\"1\" lang=\"None (Normal Text)\" encoding=\"-1\" userReadOnly=\"no\" filename=\"%1\" backupFilePath=\"\" originalFileLastModifTimestamp=\"0\" originalFileLastModifTimestampHigh=\"0\" tabColourId=\"-1\" RTL=\"no\" tabPinned=\"no\" /><File firstVisibleLine=\"0\" xOffset=\"0\" scrollWidth=\"100\" startPos=\"0\" endPos=\"0\" selMode=\"0\" offset=\"0\" wrapCount=\"1\" lang=\"None (Normal Text)\" encoding=\"-1\" userReadOnly=\"no\" filename=\"%2\" backupFilePath=\"\" originalFileLastModifTimestamp=\"0\" originalFileLastModifTimestampHigh=\"0\" tabColourId=\"-1\" RTL=\"no\" tabPinned=\"no\" /></mainView><subView activeIndex=\"0\" /></Session></NotepadPlus>").arg(first, second).toUtf8());
+			session.write(QStringLiteral("<NotepadPlus><Session activeView=\"0\"><mainView activeIndex=\"1\"><File firstVisibleLine=\"0\" xOffset=\"0\" scrollWidth=\"100\" startPos=\"0\" endPos=\"0\" selMode=\"0\" offset=\"0\" wrapCount=\"1\" lang=\"None (Normal Text)\" encoding=\"-1\" userReadOnly=\"no\" filename=\"%1\" backupFilePath=\"\" originalFileLastModifTimestamp=\"0\" originalFileLastModifTimestampHigh=\"0\" tabColourId=\"-1\" RTL=\"no\" tabPinned=\"no\" /><File firstVisibleLine=\"0\" xOffset=\"0\" scrollWidth=\"100\" startPos=\"0\" endPos=\"0\" selMode=\"0\" offset=\"0\" wrapCount=\"1\" lang=\"None (Normal Text)\" encoding=\"-1\" userReadOnly=\"no\" filename=\"%2\" backupFilePath=\"\" originalFileLastModifTimestamp=\"0\" originalFileLastModifTimestampHigh=\"0\" tabColourId=\"-1\" RTL=\"no\" tabPinned=\"no\" /><File firstVisibleLine=\"0\" xOffset=\"0\" scrollWidth=\"100\" startPos=\"0\" endPos=\"0\" selMode=\"0\" offset=\"0\" wrapCount=\"1\" lang=\"None (Normal Text)\" encoding=\"-1\" userReadOnly=\"no\" filename=\"%3\" backupFilePath=\"%4\" originalFileLastModifTimestamp=\"0\" originalFileLastModifTimestampHigh=\"0\" tabColourId=\"-1\" RTL=\"no\" tabPinned=\"no\" /></mainView><subView activeIndex=\"0\" /></Session></NotepadPlus>").arg(first, second, deleted, backup).toUtf8());
 		}
 
 		// The state of a user who chose Follow system earlier, so that this session has not opened the preferences
@@ -1376,6 +1382,55 @@ private slots:
 		QVERIFY(!QApplication::activeModalWidget());
 		QCOMPARE(editorText(), QByteArray("silently\n"));
 
+		gui._fileAutoDetection = detection;
+	}
+
+	// A file deleted by others and kept in the editor has nowhere else to be, so it gets a snapshot without being modified
+	void keptDeletedFileIsBackedUp()
+	{
+		NppGUI& gui = NppParameters::getInstance().getNppGUI();
+		QVERIFY(gui.isSnapshotMode());
+		const int detection = gui._fileAutoDetection;
+		gui._fileAutoDetection = cdEnabled4CurrentFile;
+
+		const QString path = _files.filePath(QStringLiteral("deletedOutside.txt"));
+		openWithContent(QStringLiteral("deletedOutside.txt"), "only here\n");
+		send(NPPM_INTERNAL_SAVEBACKUP);
+		QVERIFY(currentBuffer()->getBackupFileName().empty()); // it is on the disk
+
+		QVERIFY(QFile::remove(path));
+		QString asked;
+		QTimer watch;
+		QObject::connect(&watch, &QTimer::timeout, &watch, [&]()
+		{
+			auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+			if (!prompt)
+				return;
+			watch.stop();
+			asked = prompt->text();
+			prompt->button(QMessageBox::Yes)->click();
+		});
+		watch.start(20);
+		Q_EMIT qApp->applicationStateChanged(Qt::ApplicationActive);
+		QTRY_VERIFY(!asked.isEmpty());
+		watch.stop();
+		QVERIFY2(asked.contains(QStringLiteral("deletedOutside.txt")), qPrintable(asked));
+		QCOMPARE(editorText(), QByteArray("only here\n"));
+		QVERIFY(currentBuffer()->isDirty());
+
+		send(NPPM_INTERNAL_SAVEBACKUP);
+		const QString backup = QString::fromStdWString(currentBuffer()->getBackupFileName());
+		QVERIFY(!backup.isEmpty());
+		QCOMPARE(readFile(backup), QByteArray("only here\n"));
+
+		// And the session leads to it at the next start
+		const QString session = _home.path() + QStringLiteral("/.config/notepad++/session.xml");
+		QTRY_VERIFY(readFile(session).contains(QFileInfo(backup).fileName().toUtf8()));
+
+		command(IDM_FILE_SAVE);
+		QCOMPARE(readFile(path), QByteArray("only here\n"));
+		gui._fileAutoDetection = cdDisabled; // rather than answer for the document behind, changed by an earlier test
+		command(IDM_FILE_CLOSE);
 		gui._fileAutoDetection = detection;
 	}
 
@@ -2249,6 +2304,7 @@ private slots:
 		const int zenburn = themes->findText(QStringLiteral("Zenburn"));
 		QVERIFY(zenburn > 0);
 		const LRESULT lightBackground = editorStyle(SCI_STYLEGETBACK, 32);
+		const std::wstring stylersPath = NppParameters::getInstance().getNppGUI()._themeName;
 		themes->setCurrentIndex(zenburn);
 		Q_EMIT themes->activated(zenburn);
 		QVERIFY(editorStyle(SCI_STYLEGETBACK, 32) != lightBackground);
@@ -2284,6 +2340,7 @@ private slots:
 		const QByteArray written = stylers.readAll();
 		QVERIFY(written.contains("myownkeyword"));
 		QVERIFY(written.contains("008040"));
+		QCOMPARE(NppParameters::getInstance().getNppGUI()._themeName, stylersPath); // and not of the one cancelled before
 
 		send(WM_COMMAND, IDM_FILE_CLOSE);
 	}
@@ -4683,6 +4740,14 @@ QT_WARNING_POP
 		QCOMPARE(bar->currentIndex(), 1);
 		QCOMPARE(editorText(), QByteArray("two\n"));
 		screenshot(QStringLiteral("restored-session"));
+
+		// The deleted file comes back from its snapshot, as a document still to be saved
+		QCOMPARE(bar->count(), 3);
+		QCOMPARE(bar->tabText(2), QStringLiteral("sessionDeleted.txt"));
+		const QString deleted = _files.filePath(QStringLiteral("sessionDeleted.txt"));
+		send(NPPM_SWITCHTOFILE, 0, reinterpret_cast<LPARAM>(deleted.toStdWString().c_str()));
+		QCOMPARE(editorText(), QByteArray("three\n"));
+		QVERIFY(currentBuffer()->isDirty());
 	}
 
 	// The tab of the current document as it is seen, with real clicks through the window
