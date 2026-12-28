@@ -415,6 +415,10 @@ LRESULT Notepad_plus::init(HWND hwnd)
 	_mainDocTab.init(_pPublicInterface->getHinst(), hwnd, &_mainEditView, indexDocTabIcon, buttonsStatus);
 	_subDocTab.init(_pPublicInterface->getHinst(), hwnd, &_subEditView, indexDocTabIcon, buttonsStatus);
 
+	// Plugins find the tabs of the views by these names
+	_mainDocTab.getHSelf()->setObjectName(QStringLiteral("mainTabBar"));
+	_subDocTab.getHSelf()->setObjectName(QStringLiteral("subTabBar"));
+
 	_mainEditView.display();
 
 	_invisibleEditView.init(_pPublicInterface->getHinst(), hwnd);

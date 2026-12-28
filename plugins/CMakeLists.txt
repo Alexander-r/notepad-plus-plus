@@ -45,7 +45,7 @@ set(NPP_PLUGINS_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 include(${NPP_SOURCE_DIR}/cmake/NppWindows.cmake)
 
 # The plugins, each of which is left out with its option off
-set(NPP_PLUGINS mimeTools NppConverter NppExport DSpellCheck NppExec LanguageClient Terminal Golang ChangeMarks nppAutoDetectIndent NPPJSONViewer XMLTools)
+set(NPP_PLUGINS mimeTools NppConverter NppExport DSpellCheck NppExec LanguageClient Terminal Golang ChangeMarks ComparePlus nppAutoDetectIndent NPPJSONViewer XMLTools)
 set(npp_plugins_not_on_windows NppExec Terminal) # they run programs in ways that only Unix has
 foreach(plugin IN LISTS NPP_PLUGINS)
 	if(WIN32 AND plugin IN_LIST npp_plugins_not_on_windows)

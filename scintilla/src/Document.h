@@ -8,6 +8,8 @@
 #ifndef DOCUMENT_H
 #define DOCUMENT_H
 
+#include <cstdint> // Notepad++ Qt port: for the sets of markers, see MarkerMax
+
 namespace Scintilla::Internal {
 
 class DocWatcher;
@@ -538,10 +540,10 @@ public:
 	void GetStyleRange(unsigned char *buffer, Sci::Position position, Sci::Position lengthRetrieve) const {
 		cb.GetStyleRange(buffer, position, lengthRetrieve);
 	}
-	int GetMark(Sci::Line line, bool includeChangeHistory) const;
-	Sci::Line MarkerNext(Sci::Line lineStart, int mask) const noexcept;
+	std::int64_t GetMark(Sci::Line line, bool includeChangeHistory) const;
+	Sci::Line MarkerNext(Sci::Line lineStart, std::int64_t mask) const noexcept;
 	int AddMark(Sci::Line line, int markerNum);
-	void AddMarkSet(Sci::Line line, int valueSet);
+	void AddMarkSet(Sci::Line line, std::int64_t valueSet);
 	void DeleteMark(Sci::Line line, int markerNum);
 	void DeleteMarkFromHandle(int markerHandle);
 	void DeleteAllMarks(int markerNum);

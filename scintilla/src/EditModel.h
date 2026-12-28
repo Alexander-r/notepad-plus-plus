@@ -8,6 +8,8 @@
 #ifndef EDITMODEL_H
 #define EDITMODEL_H
 
+#include <cstdint> // Notepad++ Qt port: for the sets of markers, see MarkerMax
+
 namespace Scintilla::Internal {
 
 /**
@@ -126,7 +128,7 @@ public:
 	const char *GetFoldDisplayText(Sci::Line lineDoc) const noexcept;
 	InSelection LineEndInSelection(Sci::Line lineDoc) const;
 	[[nodiscard]] Sci::Position VirtualSpaceForLine(Sci::Line lineDoc) const;
-	[[nodiscard]] int GetMark(Sci::Line line) const;
+	[[nodiscard]] std::int64_t GetMark(Sci::Line line) const;
 
 	void EnsureModelState();
 	void ChangeUndoSelectionHistory(Scintilla::UndoSelectionHistoryOption undoSelectionHistoryOptionNew);

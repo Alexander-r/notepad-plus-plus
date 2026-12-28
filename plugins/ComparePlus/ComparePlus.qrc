@@ -1,0 +1,41 @@
+<RCC>
+	<qresource prefix="/ComparePlus">
+		<file alias="Fluent/ClearCompareFluent.ico">res/icons/Fluent/ClearCompareFluent.ico</file>
+		<file alias="Fluent/CompareFluent.ico">res/icons/Fluent/CompareFluent.ico</file>
+		<file alias="Fluent/CompareLinesFluent.ico">res/icons/Fluent/CompareLinesFluent.ico</file>
+		<file alias="Fluent/CompareOptsFluent.ico">res/icons/Fluent/CompareOptsFluent.ico</file>
+		<file alias="Fluent/DiffsFiltersFluent.ico">res/icons/Fluent/DiffsFiltersFluent.ico</file>
+		<file alias="Fluent/FirstFluent.ico">res/icons/Fluent/FirstFluent.ico</file>
+		<file alias="Fluent/FirstToCompareFluent.ico">res/icons/Fluent/FirstToCompareFluent.ico</file>
+		<file alias="Fluent/FirstToCompareRTLFluent.ico">res/icons/Fluent/FirstToCompareRTLFluent.ico</file>
+		<file alias="Fluent/LastFluent.ico">res/icons/Fluent/LastFluent.ico</file>
+		<file alias="Fluent/NavBarFluent.ico">res/icons/Fluent/NavBarFluent.ico</file>
+		<file alias="Fluent/NextFluent.ico">res/icons/Fluent/NextFluent.ico</file>
+		<file alias="Fluent/PreviousFluent.ico">res/icons/Fluent/PreviousFluent.ico</file>
+		<file alias="FluentDM/ClearCompareFluentDM.ico">res/icons/FluentDM/ClearCompareFluentDM.ico</file>
+		<file alias="FluentDM/CompareFluentDM.ico">res/icons/FluentDM/CompareFluentDM.ico</file>
+		<file alias="FluentDM/CompareLinesFluentDM.ico">res/icons/FluentDM/CompareLinesFluentDM.ico</file>
+		<file alias="FluentDM/CompareOptsFluentDM.ico">res/icons/FluentDM/CompareOptsFluentDM.ico</file>
+		<file alias="FluentDM/DiffsFiltersFluentDM.ico">res/icons/FluentDM/DiffsFiltersFluentDM.ico</file>
+		<file alias="FluentDM/FirstFluentDM.ico">res/icons/FluentDM/FirstFluentDM.ico</file>
+		<file alias="FluentDM/FirstToCompareFluentDM.ico">res/icons/FluentDM/FirstToCompareFluentDM.ico</file>
+		<file alias="FluentDM/FirstToCompareRTLFluentDM.ico">res/icons/FluentDM/FirstToCompareRTLFluentDM.ico</file>
+		<file alias="FluentDM/LastFluentDM.ico">res/icons/FluentDM/LastFluentDM.ico</file>
+		<file alias="FluentDM/NavBarFluentDM.ico">res/icons/FluentDM/NavBarFluentDM.ico</file>
+		<file alias="FluentDM/NextFluentDM.ico">res/icons/FluentDM/NextFluentDM.ico</file>
+		<file alias="FluentDM/PreviousFluentDM.ico">res/icons/FluentDM/PreviousFluentDM.ico</file>
+		<file alias="Standard/ClearCompare.bmp">res/icons/Standard/ClearCompare.bmp</file>
+		<file alias="Standard/Compare.bmp">res/icons/Standard/Compare.bmp</file>
+		<file alias="Standard/CompareDocking.ico">res/icons/Standard/CompareDocking.ico</file>
+		<file alias="Standard/CompareLines.bmp">res/icons/Standard/CompareLines.bmp</file>
+		<file alias="Standard/CompareOpts.bmp">res/icons/Standard/CompareOpts.bmp</file>
+		<file alias="Standard/DiffsFilters.bmp">res/icons/Standard/DiffsFilters.bmp</file>
+		<file alias="Standard/First.bmp">res/icons/Standard/First.bmp</file>
+		<file alias="Standard/FirstToCompare.bmp">res/icons/Standard/FirstToCompare.bmp</file>
+		<file alias="Standard/FirstToCompareRTL.bmp">res/icons/Standard/FirstToCompareRTL.bmp</file>
+		<file alias="Standard/Last.bmp">res/icons/Standard/Last.bmp</file>
+		<file alias="Standard/NavBar.bmp">res/icons/Standard/NavBar.bmp</file>
+		<file alias="Standard/Next.bmp">res/icons/Standard/Next.bmp</file>
+		<file alias="Standard/Previous.bmp">res/icons/Standard/Previous.bmp</file>
+	</qresource>
+</RCC>

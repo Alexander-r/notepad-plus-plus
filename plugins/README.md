@@ -13,6 +13,7 @@ code so that they can move to a repository of their own.
 | `NPPJSONViewer/` JSON Viewer | 2.2.1.0 | [NPP-JSONViewer/JSON-Viewer](https://github.com/NPP-JSONViewer/JSON-Viewer) at `6a32dfc`, by Kapil Ratnani and Rajendra Singh, MIT, with its fork of RapidJSON at `e6b5421` |
 | `XMLTools/` XML Tools | 3.1.1.14 beta | [morbac/xmltools](https://github.com/morbac/xmltools) at `771a82c`, by Nicolas Crittin, GPL 3 |
 | `nppAutoDetectIndent/` Auto Detect Indention | 2.3 | [Chocobo1/nppAutoDetectIndent](https://github.com/Chocobo1/nppAutoDetectIndent) at `1c8af15`, by Mike Tzou, GPL 3 |
+| `ComparePlus/` ComparePlus | 3.1.0 | [pnedev/comparePlus](https://github.com/pnedev/comparePlus) at `65cebf0`, by Pavel Nedev, GPL 3 |
 | `LanguageClient/` Language Client | | None: written for the Qt port, GPL 3 |
 | `Terminal/` Terminal | | None: written for the Qt port, GPL 3 |
 | `Golang/` Golang | | None: written for the Qt port, GPL 3 |
@@ -28,8 +29,8 @@ programs with Go's own tools and Delve. Change Marks shows in a margin what has 
 opened or saved. Their own `README.md` files have their use, settings
 and design.
 
-The first three are those of the Windows package. NppExec, DSpellCheck, JSON Viewer, XML Tools and Auto Detect Indention
-are not in it, but are installed by many through Plugins Admin, which the port lacks. The Windows package also has `Config/nppPluginList.dll`, which is the list of Plugins
+The first three are those of the Windows package. NppExec, DSpellCheck, JSON Viewer, XML Tools, Auto Detect Indention
+and ComparePlus are not in it, but are installed by many through Plugins Admin, which the port lacks. The Windows package also has `Config/nppPluginList.dll`, which is the list of Plugins
 Admin, removed from the port.
 
 DSpellCheck builds against the system's Hunspell, and with the copy in its `deps/` where there is none, as usual on
@@ -81,7 +82,7 @@ Microsoft's framework. Without it they are left out, with a warning. Six of XML 
 StringXml engine what it does not do, two of these different results for the same input, and two do not match the SimpleXml
 engine, which is unchanged here. `test/LibXml2WrapperTests.cpp` there is new and tests the libxml2 engine.
 
-The tests of Language Client and Terminal are in their `README.md` files. The other tests run without any language server.
+The tests of ComparePlus, Language Client and Terminal are in their `README.md` files. The other tests run without any language server.
 
 ## How NppExec is ported
 
@@ -147,9 +148,12 @@ libxml2 and libxslt what MSXML does in the original, behind the same interface, 
   view scrolled away from a shown error. Annotations were not cleared on typing. Styles above 39 could draw nothing.
   SimpleXml formats a selection alone, as the others do.
 
+**ComparePlus** has a `README.md` of its own, with how it is ported and how it differs from the original.
+
 **Shared shortcuts:** JSON Viewer and XML Tools both have Ctrl+Alt+Shift+M and Ctrl+Alt+Shift+C by default. Of commands with
 the same keys the first one gets them, as in Windows' accelerator tables, so JSON Viewer's run, and XML Tools' "Validate now"
-and "Comment selection" need the menu or other keys from the Shortcut Mapper.
+and "Comment selection" need the menu or other keys from the Shortcut Mapper. ComparePlus' "Find Unique Lines" also has
+Ctrl+Alt+Shift+C in the original, and has no keys here.
 
 ## On Windows
 

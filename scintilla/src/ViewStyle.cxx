@@ -55,12 +55,12 @@ constexpr int startExtendedStyles = 0x100;
 
 }
 
-MarginStyle::MarginStyle(MarginType style_, int width_, int mask_) noexcept :
+MarginStyle::MarginStyle(MarginType style_, int width_, std::int64_t mask_) noexcept :
 	style(style_), width(width_), mask(mask_) {
 }
 
 bool MarginStyle::ShowsFolding() const noexcept {
-	return (mask & MaskFolders) != 0;
+	return (mask & static_cast<unsigned int>(MaskFolders)) != 0;
 }
 
 void FontRealised::Realise(Surface &surface, int zoomLevel, Technology technology, const FontSpecification &fs, const char *localeName) {
@@ -342,8 +342,8 @@ ViewStyle::~ViewStyle() = default;
 
 void ViewStyle::CalculateMarginWidthAndMask() noexcept {
 	fixedColumnWidth = marginInside ? leftMarginWidth : 0;
-	maskInLine = UINT32_MAX;
-	int maskDefinedMarkers = 0;
+	maskInLine = INT64_MAX;
+	std::int64_t maskDefinedMarkers = 0;
 	for (const MarginStyle &m : ms) {
 		fixedColumnWidth += m.width;
 		if (m.width > 0)
@@ -352,7 +352,7 @@ void ViewStyle::CalculateMarginWidthAndMask() noexcept {
 	}
 	maskDrawInText = 0;
 	for (int markBit = 0; markBit <= MarkerMax; markBit++) {
-		const int maskBit = 1U << markBit;
+		const std::int64_t maskBit = std::int64_t{1} << markBit;
 		switch (markers[markBit].markType) {
 		case MarkerSymbol::Empty:
 			maskInLine &= ~maskBit;
@@ -368,7 +368,7 @@ void ViewStyle::CalculateMarginWidthAndMask() noexcept {
 	}
 	maskDrawWrapped = 0;
 	for (int markBit = 0; markBit <= MarkerMax; markBit++) {
-		const int maskBit = 1U << markBit;
+		const std::int64_t maskBit = std::int64_t{1} << markBit;
 		switch (markers[markBit].markType) {
 		case MarkerSymbol::Bar:
 			maskDrawWrapped |= maskBit;
@@ -546,14 +546,14 @@ bool ViewStyle::IsLineFrameOpaque(bool caretActive, bool lineContainsCaret) cons
 // display itself (as long as it's not an MarkerSymbol::Empty marker).  These are checked in order
 // with the earlier taking precedence.  When multiple markers cause background override,
 // the colour for the highest numbered one is used.
-ColourOptional ViewStyle::Background(int marksOfLine, bool caretActive, bool lineContainsCaret) const {
+ColourOptional ViewStyle::Background(std::int64_t marksOfLine, bool caretActive, bool lineContainsCaret) const {
 	ColourOptional background;
 	if (!caretLine.frame && (caretActive || caretLine.alwaysShow) &&
 		(caretLine.layer == Layer::Base) && lineContainsCaret) {
 		background = ElementColour(Element::CaretLineBack);
 	}
 	if (!background && marksOfLine) {
-		int marks = marksOfLine;
+		std::int64_t marks = marksOfLine;
 		for (int markBit = 0; (markBit <= MarkerMax) && marks; markBit++) {
 			if ((marks & 1) && (markers[markBit].markType == MarkerSymbol::Background) &&
 				(markers[markBit].layer == Layer::Base)) {
@@ -563,7 +563,7 @@ ColourOptional ViewStyle::Background(int marksOfLine, bool caretActive, bool lin
 		}
 	}
 	if (!background && maskInLine) {
-		int marksMasked = marksOfLine & maskInLine;
+		std::int64_t marksMasked = marksOfLine & maskInLine;
 		if (marksMasked) {
 			for (int markBit = 0; (markBit <= MarkerMax) && marksMasked; markBit++) {
 				if ((marksMasked & 1) &&

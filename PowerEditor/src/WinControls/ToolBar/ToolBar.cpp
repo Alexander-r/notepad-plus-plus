@@ -338,6 +338,7 @@ QAction* ToolBar::addCommand(int cmdID)
 		::SendMessage(target, WM_COMMAND, MAKEWPARAM(static_cast<WORD>(cmdID), 0), 0);
 	});
 	action->setCheckable(false);
+	action->setData(cmdID); // for plugins, which find their buttons by it
 	_actions[cmdID] = action;
 	return action;
 }

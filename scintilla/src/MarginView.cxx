@@ -316,7 +316,7 @@ void MarginView::PaintOneMargin(Surface *surface, PRectangle rc, PRectangle rcOn
 		const bool firstSubLine = visibleLine == firstVisibleLine;
 		const bool lastSubLine = visibleLine == lastVisibleLine;
 
-		int marks = model.GetMark(lineDoc);
+		std::int64_t marks = model.GetMark(lineDoc);
 		if (!firstSubLine) {
 			// Mask off non-continuing marks
 			marks = marks & vs.maskDrawWrapped;
@@ -331,8 +331,8 @@ void MarginView::PaintOneMargin(Surface *surface, PRectangle rc, PRectangle rcOn
 			const FoldLevel levelNext = model.pdoc->GetFoldLevel(lineDoc + 1);
 			isExpanded = model.pcs->GetExpanded(lineDoc);
 
-			marks |= FoldingMark(level, levelNext, firstSubLine, lastSubLine,
-				isExpanded, needWhiteClosure, folderOpenMid, folderEnd);
+			marks |= static_cast<unsigned int>(FoldingMark(level, levelNext, firstSubLine, lastSubLine,
+				isExpanded, needWhiteClosure, folderOpenMid, folderEnd));
 
 			const FoldLevel levelNum = LevelNumberPart(level);
 			const FoldLevel levelNextNum = LevelNumberPart(levelNext);
@@ -434,10 +434,10 @@ void MarginView::PaintOneMargin(Surface *surface, PRectangle rc, PRectangle rcOn
 		if (marks) {
 			// Draw all the bar markers first so they are underneath as they often cover
 			// multiple lines for change history and other markers mark individual lines.
-			int marksBar = marks;
+			std::int64_t marksBar = marks;
 			for (int markBit = 0; (markBit <= MarkerMax) && marksBar; markBit++) {
 				if ((marksBar & 1) && (vs.markers[markBit].markType == MarkerSymbol::Bar)) {
-					const int mask = 1 << markBit;
+					const std::int64_t mask = std::int64_t{1} << markBit;
 					const bool markBefore = firstSubLine ? (model.GetMark(lineDoc - 1) & mask) : true;
 					const bool markAfter = lastSubLine ? (model.GetMark(lineDoc + 1) & mask) : true;
 					vs.markers[markBit].Draw(surface, rcMarker, vs.styles[StyleLineNumber].font.get(),

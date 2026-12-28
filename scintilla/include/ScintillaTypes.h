@@ -719,7 +719,10 @@ using sptr_t = intptr_t;
 //**1 \(\*\n\)
 constexpr Position InvalidPosition = -1;
 constexpr int CpUtf8 = 65001;
-constexpr int MarkerMax = 31;
+// Notepad++ Qt port: 63 markers in place of 32, and sets of them have 64 bits, so that plugins that need many do not
+// have to share. SCI_MARKERGET gives them all, and what only knows of the first 32 goes on as before (see MarkerSet()
+// in Editor.cxx).
+constexpr int MarkerMax = 62;
 constexpr int MaskHistory = 0x01E00000;
 constexpr int MaskFolders = 0xFE000000;
 constexpr int MaxMargin = 4;

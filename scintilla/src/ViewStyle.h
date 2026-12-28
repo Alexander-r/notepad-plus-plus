@@ -8,6 +8,8 @@
 #ifndef VIEWSTYLE_H
 #define VIEWSTYLE_H
 
+#include <cstdint> // Notepad++ Qt port: for the sets of markers, see MarkerMax
+
 namespace Scintilla::Internal {
 
 /**
@@ -17,10 +19,10 @@ public:
 	Scintilla::MarginType style;
 	ColourRGBA back;
 	int width = 0;
-	int mask = 0;
+	std::int64_t mask = 0;
 	bool sensitive = false;
 	Scintilla::CursorShape cursor = Scintilla::CursorShape::ReverseArrow;
-	explicit MarginStyle(Scintilla::MarginType style_= Scintilla::MarginType::Symbol, int width_=0, int mask_=0) noexcept;
+	explicit MarginStyle(Scintilla::MarginType style_= Scintilla::MarginType::Symbol, int width_=0, std::int64_t mask_=0) noexcept;
 	[[nodiscard]] bool ShowsFolding() const noexcept;
 };
 
@@ -142,9 +144,9 @@ public:
 	/// Margins are ordered: Line Numbers, Selection Margin, Spacing Margin
 	int leftMarginWidth;	///< Spacing margin on left of text
 	int rightMarginWidth;	///< Spacing margin on right of text
-	int maskInLine = 0;	///< Mask for markers to be put into text because there is nowhere for them to go in margin
-	int maskDrawInText = 0;	///< Mask for markers that always draw in text
-	int maskDrawWrapped = 0;	///< Mask for markers that draw on wrapped lines
+	std::int64_t maskInLine = 0;	///< Mask for markers to be put into text because there is nowhere for them to go in margin
+	std::int64_t maskDrawInText = 0;	///< Mask for markers that always draw in text
+	std::int64_t maskDrawWrapped = 0;	///< Mask for markers that draw on wrapped lines
 	std::vector<MarginStyle> ms;
 	int fixedColumnWidth = 0;	///< Total width of margins
 	bool marginInside;	///< true: margin included in text view, false: separate views
@@ -217,7 +219,7 @@ public:
 	void CalcLargestMarkerHeight() noexcept;
 	[[nodiscard]] int GetFrameWidth() const noexcept;
 	[[nodiscard]] bool IsLineFrameOpaque(bool caretActive, bool lineContainsCaret) const;
-	[[nodiscard]] ColourOptional Background(int marksOfLine, bool caretActive, bool lineContainsCaret) const;
+	[[nodiscard]] ColourOptional Background(std::int64_t marksOfLine, bool caretActive, bool lineContainsCaret) const;
 	[[nodiscard]] bool SelectionBackgroundDrawn() const noexcept;
 	[[nodiscard]] bool SelectionTextDrawn() const;
 	[[nodiscard]] bool WhitespaceBackgroundDrawn() const;

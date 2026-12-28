@@ -78,6 +78,12 @@ using namespace Scintilla::Internal;
 
 namespace {
 
+// Notepad++ Qt port: the set of markers of a message, which has 64 bits here (see MarkerMax). What fits an int is from
+// code that knows of 32 markers, where a negative one has the last of them.
+constexpr std::int64_t MarkerSet(sptr_t set) noexcept {
+	return (set == static_cast<int>(set)) ? static_cast<unsigned int>(set) : set;
+}
+
 /*
 	return whether this modification represents an operation that
 	may reasonably be deferred (not done now OR [possibly] at all)
@@ -2660,7 +2666,7 @@ bool Editor::NotifyMarginClick(Point pt, KeyMod modifiers) {
 	const int marginClicked = vs.MarginFromLocation(pt);
 	if ((marginClicked >= 0) && vs.ms[marginClicked].sensitive) {
 		const Sci::Position position = pdoc->LineStart(LineFromLocation(pt));
-		if ((vs.ms[marginClicked].mask & MaskFolders) && (FlagSet(foldAutomatic, AutomaticFold::Click))) {
+		if ((vs.ms[marginClicked].mask & static_cast<unsigned int>(MaskFolders)) && (FlagSet(foldAutomatic, AutomaticFold::Click))) {
 			const bool ctrl = FlagSet(modifiers, KeyMod::Ctrl);
 			const bool shift = FlagSet(modifiers, KeyMod::Shift);
 			const Sci::Line lineClick = pdoc->SciLineFromPosition(position);
@@ -7565,7 +7571,7 @@ sptr_t Editor::WndProc(Message iMessage, uptr_t wParam, sptr_t lParam) {
 		}
 	case Message::MarkerAddSet:
 		if (lParam != 0)
-			pdoc->AddMarkSet(LineFromUPtr(wParam), static_cast<int>(lParam));
+			pdoc->AddMarkSet(LineFromUPtr(wParam), MarkerSet(lParam));
 		break;
 
 	case Message::MarkerDelete:
@@ -7580,11 +7586,11 @@ sptr_t Editor::WndProc(Message iMessage, uptr_t wParam, sptr_t lParam) {
 		return GetMark(LineFromUPtr(wParam));
 
 	case Message::MarkerNext:
-		return pdoc->MarkerNext(LineFromUPtr(wParam), static_cast<int>(lParam));
+		return pdoc->MarkerNext(LineFromUPtr(wParam), MarkerSet(lParam));
 
 	case Message::MarkerPrevious: {
 			for (Sci::Line iLine = LineFromUPtr(wParam); iLine >= 0; iLine--) {
-				if ((GetMark(iLine) & lParam) != 0)
+				if ((GetMark(iLine) & MarkerSet(lParam)) != 0)
 					return iLine;
 			}
 		}
@@ -7652,7 +7658,7 @@ sptr_t Editor::WndProc(Message iMessage, uptr_t wParam, sptr_t lParam) {
 
 	case Message::SetMarginMaskN:
 		if (ValidMargin(wParam)) {
-			vs.ms[wParam].mask = static_cast<int>(lParam);
+			vs.ms[wParam].mask = MarkerSet(lParam);
 			InvalidateStyleRedraw();
 		}
 		break;

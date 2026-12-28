@@ -1843,7 +1843,7 @@ void DrawEdgeLine(Surface *surface, const ViewStyle &vsDraw, const LineLayout *l
 // Draw underline mark as part of background if on base layer
 void DrawMarkUnderline(Surface *surface, const EditModel &model, const ViewStyle &vsDraw,
 	Sci::Line line, PRectangle rcLine) {
-	int marks = model.GetMark(line);
+	std::int64_t marks = model.GetMark(line);
 	for (int markBit = 0; (markBit <= MarkerMax) && marks; markBit++) {
 		if ((marks & 1) && (vsDraw.markers[markBit].markType == MarkerSymbol::Underline) &&
 			(vsDraw.markers[markBit].layer == Layer::Base)) {
@@ -1962,8 +1962,8 @@ void DrawTranslucentLineState(Surface *surface, const EditModel &model, const Vi
 			surface->FillRectangleAligned(rcLine, vsDraw.ElementColourForced(Element::CaretLineBack));
 		}
 	}
-	const int marksOfLine = model.GetMark(line);
-	int marksDrawnInText = marksOfLine & vsDraw.maskDrawInText;
+	const std::int64_t marksOfLine = model.GetMark(line);
+	std::int64_t marksDrawnInText = marksOfLine & vsDraw.maskDrawInText;
 	for (int markBit = 0; (markBit <= MarkerMax) && marksDrawnInText; markBit++) {
 		if ((marksDrawnInText & 1) && (vsDraw.markers[markBit].layer == layer)) {
 			if (vsDraw.markers[markBit].markType == MarkerSymbol::Background) {
@@ -1976,7 +1976,7 @@ void DrawTranslucentLineState(Surface *surface, const EditModel &model, const Vi
 		}
 		marksDrawnInText >>= 1;
 	}
-	int marksDrawnInLine = marksOfLine & vsDraw.maskInLine;
+	std::int64_t marksDrawnInLine = marksOfLine & vsDraw.maskInLine;
 	for (int markBit = 0; (markBit <= MarkerMax) && marksDrawnInLine; markBit++) {
 		if ((marksDrawnInLine & 1) && (vsDraw.markers[markBit].layer == layer)) {
 			surface->FillRectangleAligned(rcLine, vsDraw.markers[markBit].BackWithAlpha());

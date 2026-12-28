@@ -1,0 +1,194 @@
+/*
+ * This file is part of ComparePlus plugin for Notepad++
+ * Copyright (C) 2016-2026 Pavel Nedev (pg.nedev@gmail.com)
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ */
+
+#pragma once
+
+#include <cstdint>
+#include <unordered_map>
+#include <string>
+#include <vector>
+#include <fstream>
+
+#include <windows.h>
+#include <shlwapi.h>
+#include <wchar.h>
+
+#include <QPointer>
+#include <QTimer>
+#include <QWidget>
+
+#include "QtPort.h" // Qt port: the Windows names used here, and what replaces the rest
+
+
+/**
+ *  \struct
+ *  \brief
+ */
+template <typename T>
+struct ScopedIncrementer
+{
+	ScopedIncrementer(T& useCount) : _useCount(useCount)
+	{
+		++_useCount;
+	}
+
+	~ScopedIncrementer()
+	{
+		--_useCount;
+	}
+
+	ScopedIncrementer& operator=(const ScopedIncrementer&) = delete;
+
+private:
+	T&	_useCount;
+};
+
+
+using ScopedIncrementerInt = ScopedIncrementer<int>;
+
+
+/**
+ *  \class
+ *  \brief
+ */
+class DelayedWork
+{
+public:
+	bool post(UINT delay_ms);
+	void cancel();
+
+	bool isPending() const
+	{
+		return (_timerId != 0);
+	}
+
+	explicit operator bool() const
+	{
+		return (_timerId != 0);
+	}
+
+	bool operator!() const
+	{
+		return (_timerId == 0);
+	}
+
+protected:
+	DelayedWork() : _timerId(0) {}
+	DelayedWork(const DelayedWork&) = delete;
+	DelayedWork& operator=(const DelayedWork&) = delete;
+
+	virtual ~DelayedWork()
+	{
+		cancel();
+
+		if (_timer)
+			_timer->deleteLater(); // later, as the work may end from its own timer
+	}
+
+	virtual void operator()() = 0;
+
+	UINT_PTR _timerId; // Qt port: only whether the timer runs
+
+private:
+	void onTimer();
+
+	QPointer<QTimer> _timer; // Qt port: Notepad++ owns it, as the work can outlive the application
+};
+
+
+/**
+ *  \class
+ *  \brief	Reads chunks of data from file stream and returns it line-by-line on each get() call
+ *			preserving original EOL
+ */
+class IFStreamLineGetter
+{
+public:
+	IFStreamLineGetter(std::ifstream& ifs);
+	~IFStreamLineGetter() {}
+
+	std::string get();
+
+private:
+	static constexpr size_t cBuffSize {2048};
+
+	IFStreamLineGetter(const IFStreamLineGetter&) = delete;
+	IFStreamLineGetter(IFStreamLineGetter&&) = delete;
+	IFStreamLineGetter& operator=(const IFStreamLineGetter&) = delete;
+
+	std::ifstream& 		_ifs;
+
+	std::vector<char>	_readBuf;
+	size_t				_readPos	{0};
+	size_t				_countRead	{0};
+};
+
+
+/**
+ *  \class
+ *  \brief	Calculates SHA256 - Original code is borrowed from Notepad++ Sha256 calculation function and modified
+ *			into a class that is intended to be able to calculate SHA256 from different data sources
+ */
+class SHA256
+{
+public:
+	SHA256() {}
+	~SHA256() {}
+
+	// Calculate from vector
+	std::vector<uint8_t> operator()(const std::vector<char>& vec);
+
+private:
+	static constexpr int CHUNK_SIZE = 64;
+	static constexpr int TOTAL_LEN_LEN = 8;
+
+	static const uint32_t k[64];
+
+	SHA256(const SHA256&) = delete;
+	SHA256(SHA256&&) = delete;
+	SHA256& operator=(const SHA256&) = delete;
+
+	// Rotate right
+	inline uint32_t rotr(uint32_t value, unsigned int count)
+	{
+		return value >> count | value << (32 - count);
+	};
+
+	void process_chunk(const uint8_t* p, uint32_t* h);
+};
+
+
+inline bool isRTLwindow(HWND hWin)
+{
+	return hWin->isRightToLeft();
+}
+
+
+std::vector<wchar_t> getFromClipboard(bool addLeadingNewLine = false);
+bool setToClipboard(const std::vector<wchar_t>& txt);
+
+void toLowerCase(std::vector<char>& text, int codepage = CP_UTF8);
+std::wstring commafyInt(intptr_t n);
+
+std::wstring MBtoWC(const char* mb, int len = -1, int codepage = CP_UTF8);
+std::string WCtoMB(const wchar_t* wc, int len = -1, int codepage = CP_UTF8);
+
+// Qt port: the filters are Qt's, "Text (*.txt);;All (*)"
+std::wstring OpenFileDialogCID(HWND hWnd, const wchar_t* title, const std::wstring& filters);
+std::wstring SaveFileDialogCID(HWND hWnd, const wchar_t* title, const std::wstring& filters, const wchar_t* defaultExt);

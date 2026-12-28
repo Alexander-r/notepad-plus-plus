@@ -427,7 +427,7 @@ void Document::ChangeLastUndoActionText(size_t length, const char *text) {
 	cb.ChangeLastUndoActionText(length, text);
 }
 
-int Document::GetMark(Sci::Line line, bool includeChangeHistory) const {
+std::int64_t Document::GetMark(Sci::Line line, bool includeChangeHistory) const {
 	int marksHistory = 0;
 	if (includeChangeHistory && (line < LinesTotal())) {
 		int marksEdition = 0;
@@ -455,7 +455,7 @@ int Document::GetMark(Sci::Line line, bool includeChangeHistory) const {
 	return marksHistory | Markers()->MarkValue(line);
 }
 
-Sci::Line Document::MarkerNext(Sci::Line lineStart, int mask) const noexcept {
+Sci::Line Document::MarkerNext(Sci::Line lineStart, std::int64_t mask) const noexcept {
 	return Markers()->MarkerNext(lineStart, mask);
 }
 
@@ -469,11 +469,11 @@ int Document::AddMark(Sci::Line line, int markerNum) {
 	return -1;
 }
 
-void Document::AddMarkSet(Sci::Line line, int valueSet) {
+void Document::AddMarkSet(Sci::Line line, std::int64_t valueSet) {
 	if (line < 0 || line >= LinesTotal()) {
 		return;
 	}
-	unsigned int m = valueSet;
+	std::int64_t m = valueSet;
 	for (int i = 0; m; i++, m >>= 1) {
 		if (m & 1)
 			Markers()->AddMark(line, i, LinesTotal());

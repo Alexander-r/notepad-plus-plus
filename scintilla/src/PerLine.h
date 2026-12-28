@@ -8,6 +8,8 @@
 #ifndef PERLINE_H
 #define PERLINE_H
 
+#include <cstdint> // Notepad++ Qt port: for the sets of markers, see MarkerMax
+
 namespace Scintilla::Internal {
 
 /**
@@ -28,7 +30,7 @@ class MarkerHandleSet {
 
 public:
 	bool Empty() const noexcept;
-	int MarkValue() const noexcept;	///< Bit set of marker numbers.
+	std::int64_t MarkValue() const noexcept;	///< Bit set of marker numbers.
 	bool Contains(int handle) const noexcept;
 	bool InsertHandle(int handle, int markerNum);
 	void RemoveHandle(int handle);
@@ -49,8 +51,8 @@ public:
 	void InsertLines(Sci::Line line, Sci::Line lines) override;
 	void RemoveLine(Sci::Line line) override;
 
-	int MarkValue(Sci::Line line) const noexcept;
-	Sci::Line MarkerNext(Sci::Line lineStart, int mask) const noexcept;
+	std::int64_t MarkValue(Sci::Line line) const noexcept;
+	Sci::Line MarkerNext(Sci::Line lineStart, std::int64_t mask) const noexcept;
 	int AddMark(Sci::Line line, int markerNum, Sci::Line lines);
 	void MergeMarkers(Sci::Line line);
 	bool DeleteMark(Sci::Line line, int markerNum, bool all);

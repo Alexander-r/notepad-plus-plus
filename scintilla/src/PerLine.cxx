@@ -38,10 +38,10 @@ bool MarkerHandleSet::Empty() const noexcept {
 	return mhList.empty();
 }
 
-int MarkerHandleSet::MarkValue() const noexcept {
-	unsigned int m = 0;
+std::int64_t MarkerHandleSet::MarkValue() const noexcept {
+	std::int64_t m = 0;
 	for (const MarkerHandleNumber &mhn : mhList) {
-		m |= (1 << mhn.number);
+		m |= (std::int64_t{1} << mhn.number);
 	}
 	return m;
 }
@@ -149,14 +149,14 @@ void LineMarkers::MergeMarkers(Sci::Line line) {
 	}
 }
 
-int LineMarkers::MarkValue(Sci::Line line) const noexcept {
+std::int64_t LineMarkers::MarkValue(Sci::Line line) const noexcept {
 	if (markers.Length() && (line >= 0) && (line < markers.Length()) && markers[line])
 		return markers[line]->MarkValue();
 	else
 		return 0;
 }
 
-Sci::Line LineMarkers::MarkerNext(Sci::Line lineStart, int mask) const noexcept {
+Sci::Line LineMarkers::MarkerNext(Sci::Line lineStart, std::int64_t mask) const noexcept {
 	if (lineStart < 0)
 		lineStart = 0;
 	const Sci::Line length = markers.Length();

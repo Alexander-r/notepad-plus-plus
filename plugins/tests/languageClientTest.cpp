@@ -371,13 +371,20 @@ private:
 		return (button && !button->isHidden()) ? button->text() : QString();
 	}
 
+	// The first that Notepad++ gives away, after the one that ComparePlus asks for when it is there. No other plugin of this
+	// test asks before the first use.
+	static int firstIndicator()
+	{
+		static const bool hasComparePlus = QFileInfo::exists(QCoreApplication::applicationDirPath() + QStringLiteral("/plugins/ComparePlus/ComparePlus.so"));
+		return hasComparePlus ? 10 : 9;
+	}
+
 	// Of the plugin's indicators: tokens, symbol, errors, warnings and others
 	QList<QByteArray> marked(int indicator) const
 	{
-		constexpr int firstIndicator = 9; // the first that Notepad++ gives away, and no other plugin of this test asks
 		QList<QByteArray> parts;
 		const QByteArray content = text();
-		const auto number = static_cast<WPARAM>(firstIndicator + indicator);
+		const auto number = static_cast<WPARAM>(firstIndicator() + indicator);
 		for (qsizetype at = 0; at < content.size();)
 		{
 			const auto end = static_cast<qsizetype>(sci(SCI_INDICATOREND, number, at));
@@ -390,7 +397,7 @@ private:
 		return parts;
 	}
 
-	int colorOf(const QByteArray& word) const { return static_cast<int>(sci(SCI_INDICATORVALUEAT, 9, text().indexOf(word))); }
+	int colorOf(const QByteArray& word) const { return static_cast<int>(sci(SCI_INDICATORVALUEAT, firstIndicator(), text().indexOf(word))); }
 
 	void picture(const QString& name, QWidget* widget = nullptr) const
 	{

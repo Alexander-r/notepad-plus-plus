@@ -110,3 +110,16 @@ if(TARGET nppAutoDetectIndent AND TARGET NPPJSONViewer AND TARGET XMLTools AND T
 	add_test(NAME textPlugins COMMAND textPluginsTest)
 	set_tests_properties(textPlugins PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 endif()
+
+# Comparisons, with the plugins that have markers and margins too
+if(TARGET ComparePlus AND TARGET ChangeMarks AND TARGET Golang AND TARGET LanguageClient)
+	qt_add_executable(comparePlusTest comparePlusTest.cpp)
+	set_target_properties(comparePlusTest PROPERTIES
+		AUTOMOC ON
+		RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+		ENABLE_EXPORTS ON)
+	target_link_libraries(comparePlusTest PRIVATE nppapp Qt6::Test)
+	add_dependencies(comparePlusTest notepad++ ComparePlus ChangeMarks Golang LanguageClient)
+	add_test(NAME comparePlus COMMAND comparePlusTest)
+	set_tests_properties(comparePlus PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+endif()
