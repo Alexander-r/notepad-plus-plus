@@ -29,6 +29,10 @@ set_tests_properties(appDarkMode PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscre
 add_test(NAME appRestoredSession COMMAND appTest restoredSession)
 set_tests_properties(appRestoredSession PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;NPP_TEST_RESTORED_SESSION=1" TIMEOUT 60)
 
+# Searches of macros in a session that has not opened the Find dialog, as the other tests do
+add_test(NAME appMacroSearches COMMAND appTest macroSearchesWithoutFindDialog)
+set_tests_properties(appMacroSearches PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
 # Both modes on a desktop with a dark theme, whose colours are to stay. Without the KDE platform theme these skip.
 foreach(mode IN ITEMS Light Dark)
 	add_test(NAME app${mode}OnDarkDesktop COMMAND appTest dialogLayouts)

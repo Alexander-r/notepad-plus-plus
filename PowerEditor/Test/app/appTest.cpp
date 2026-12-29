@@ -3494,6 +3494,117 @@ private slots:
 		command(IDM_FILE_CLOSE);
 	}
 
+	// A macro searches without the Find dialog, which there is none of until the user opens it for the first time.
+	// Run alone, as other tests open the dialog.
+	void macroSearchesWithoutFindDialog_data()
+	{
+		if (findDialog())
+			QSKIP("another test has opened the Find dialog, so this runs alone");
+
+		QTest::addColumn<int>("action");
+		QTest::addColumn<int>("searchType");
+		QTest::addColumn<int>("options");
+		QTest::addColumn<QString>("text");
+		QTest::addColumn<QString>("folder");
+		QTest::addColumn<QByteArray>("result");
+
+		const QByteArray same = "alpha beta alpha\n";
+		const QByteArray replaced = "ALPHA beta ALPHA\n";
+		const QString missing = QStringLiteral("no such text");
+		const QString found = QStringLiteral("alpha");
+		constexpr int down = IDF_WHICH_DIRECTION;
+		const auto add = [](const char* name, int action, int searchType, int options, const QString& text, const QString& folder, const QByteArray& result)
+		{
+			QTest::newRow(name) << action << searchType << options << text << folder << result;
+		};
+		add("find, found", IDOK, FindNormal, down, found, QString(), same);
+		add("find, not found", IDOK, FindNormal, down, missing, QString(), same);
+		add("find, not found with wrap", IDOK, FindNormal, down | IDF_WRAP, missing, QString(), same);
+		add("find upwards, not found", IDOK, FindNormal, 0, missing, QString(), same);
+		add("find, bad expression", IDOK, FindRegex, down, QStringLiteral("(alpha"), QString(), same);
+		add("find, not in an ANSI document", IDOK, FindNormal, down, QString(QChar(0x4E2D)), QString(), same);
+		add("find next of 7.5.5, not found", IDC_FINDNEXT, FindNormal, down, missing, QString(), same);
+		add("find previous of 7.5.5, not found", IDC_FINDPREV, FindNormal, down, missing, QString(), same);
+		add("replace, not found", IDREPLACE, FindNormal, down, missing, QString(), same);
+		add("replace all, found", IDREPLACEALL, FindNormal, down | IDF_WRAP, found, QString(), replaced);
+		add("replace all, not found", IDREPLACEALL, FindNormal, down | IDF_WRAP, missing, QString(), same);
+		add("replace all, bad expression", IDREPLACEALL, FindRegex, down | IDF_WRAP, QStringLiteral("(alpha"), QString(), same);
+		add("count, found", IDCCOUNTALL, FindNormal, down | IDF_WRAP, found, QString(), same);
+		add("count, not found", IDCCOUNTALL, FindNormal, down | IDF_WRAP, missing, QString(), same);
+		add("mark, found", IDCMARKALL, FindNormal, down | IDF_WRAP | IDF_MARKLINE_CHECK, found, QString(), same);
+		add("mark, not found", IDCMARKALL, FindNormal, down | IDF_WRAP | IDF_MARKLINE_CHECK, missing, QString(), same);
+		add("clear marks", IDC_CLEAR_ALL, FindNormal, down | IDF_MARKLINE_CHECK, found, QString(), same);
+		add("find all here, found", IDC_FINDALL_CURRENTFILE, FindNormal, down, found, QString(), same);
+		add("find all here, not found", IDC_FINDALL_CURRENTFILE, FindNormal, down, missing, QString(), same);
+		add("find all here, bad expression", IDC_FINDALL_CURRENTFILE, FindRegex, down, QStringLiteral("(alpha"), QString(), same);
+		add("find all in open files, not found", IDC_FINDALL_OPENEDFILES, FindNormal, down, missing, QString(), same);
+		add("find all in open files, bad expression", IDC_FINDALL_OPENEDFILES, FindRegex, down, QStringLiteral("(alpha"), QString(), same);
+		add("replace in open files, found", IDC_REPLACE_OPENEDFILES, FindNormal, down, found, QString(), replaced);
+		add("find in files, found", IDD_FINDINFILES_FIND_BUTTON, FindNormal, down, found, QStringLiteral("macroFolder/"), same);
+		add("find in files, not found", IDD_FINDINFILES_FIND_BUTTON, FindNormal, down, missing, QStringLiteral("macroFolder/"), same);
+		add("find in files, bad expression", IDD_FINDINFILES_FIND_BUTTON, FindRegex, down, QStringLiteral("(alpha"), QStringLiteral("macroFolder/"), same);
+		add("find in files, no such folder", IDD_FINDINFILES_FIND_BUTTON, FindNormal, down, found, QStringLiteral("noSuchFolder/"), same);
+		add("replace in files, found", IDD_FINDINFILES_REPLACEINFILES, FindNormal, down, found, QStringLiteral("macroFolder/"), same);
+		add("replace in files, no such folder", IDD_FINDINFILES_REPLACEINFILES, FindNormal, down, found, QStringLiteral("noSuchFolder/"), same);
+		add("find in projects, no panel", IDD_FINDINFILES_FINDINPROJECTS, FindNormal, IDF_FINDINFILES_PROJECT1_CHECK, found, QString(), same);
+		add("replace in projects, no panel", IDD_FINDINFILES_REPLACEINPROJECTS, FindNormal, IDF_FINDINFILES_PROJECT1_CHECK, found, QString(), same);
+	}
+
+	void macroSearchesWithoutFindDialog()
+	{
+		QFETCH(int, action);
+		QFETCH(int, searchType);
+		QFETCH(int, options);
+		QFETCH(QString, text);
+		QFETCH(QString, folder);
+		QFETCH(QByteArray, result);
+
+		const QString file = _files.filePath(QStringLiteral("macroFolder/searched.txt"));
+		QVERIFY(QDir().mkpath(_files.filePath(QStringLiteral("macroFolder"))));
+		writeFile(file, "alpha in a file\n");
+		openWithContent(QStringLiteral("macroSearch.txt"), "alpha beta alpha\n");
+		if (text == QString(QChar(0x4E2D)))
+			command(IDM_FORMAT_ANSI);
+
+		const recordedMacroStep::MacroTypeIndex kind = recordedMacroStep::mtSavedSnR;
+		// With a separator at the end, as the dialog records it
+		const std::string folderPath = folder.isEmpty() ? std::string() : _files.filePath(folder).toStdString();
+		Macro search = {
+			recordedMacroStep(IDC_FRCOMMAND_INIT, 0, 0, "", kind),
+			recordedMacroStep(IDFINDWHAT, 0, 0, text.toUtf8().constData(), kind),
+			recordedMacroStep(IDNORMAL, 0, searchType, "", kind),
+			recordedMacroStep(IDREPLACEWITH, 0, 0, "ALPHA", kind),
+			recordedMacroStep(IDD_FINDINFILES_DIR_COMBO, 0, 0, folderPath.c_str(), kind),
+			recordedMacroStep(IDD_FINDINFILES_FILTERS_COMBO, 0, 0, "*.txt", kind),
+			recordedMacroStep(IDC_FRCOMMAND_BOOLEANS, 0, options, "", kind),
+			recordedMacroStep(IDC_FRCOMMAND_EXEC, 0, action, "", kind)
+		};
+
+		// In place of the steps of the first macro for a moment
+		command(IDM_EXECUTE_VALIDATE_SHORTCUTSXML);
+		Macro& steps = NppParameters::getInstance().getMacroList().front().getMacro();
+		std::swap(steps, search);
+		const bool asks = action == IDC_REPLACE_OPENEDFILES || action == IDD_FINDINFILES_REPLACEINFILES || action == IDD_FINDINFILES_REPLACEINPROJECTS;
+		if (asks)
+			answerModalDialog(IDOK);
+		command(ID_MACRO);
+		QCoreApplication::processEvents();
+		std::swap(steps, search);
+
+		QVERIFY(!findDialog());
+		if (asks)
+			QVERIFY(_asked && !_asked->isEmpty());
+		QCOMPARE(editorText(), result);
+		if (action == IDC_FINDALL_CURRENTFILE && text == QStringLiteral("alpha"))
+			QVERIFY(finderText().contains("alpha beta alpha"));
+		if (action == IDD_FINDINFILES_FIND_BUTTON && text == QStringLiteral("alpha") && folder == QStringLiteral("macroFolder/") && searchType == FindNormal)
+			QVERIFY(finderText().contains("alpha in a file"));
+		QCOMPARE(readFile(file), (action == IDD_FINDINFILES_REPLACEINFILES && folder == QStringLiteral("macroFolder/")) ? QByteArray("ALPHA in a file\n") : QByteArray("alpha in a file\n"));
+
+		::SendMessage(currentEditor(), SCI_SETSAVEPOINT, 0, 0);
+		command(IDM_FILE_CLOSE);
+	}
+
 	// Recording the same actions as the macro from Windows gives the same steps, which play back and are saved the same
 	void macroRecording()
 	{

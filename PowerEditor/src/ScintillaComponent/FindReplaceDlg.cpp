@@ -2482,7 +2482,7 @@ bool FindReplaceDlg::processFindNext(const wchar_t* txt2find,
 			setStatusMessageNotFound(txt2find);
 
 			// if the dialog is not shown, pass the focus to his parent(ie. Notepad++)
-			if (!_hSelf->isVisible())
+			if (!isVisible())
 			{
 				(*_ppEditView)->grabFocus();
 			}
@@ -2618,7 +2618,7 @@ bool FindReplaceDlg::processFindNext(const wchar_t* txt2find,
 				setStatusMessageNotFound(txt2find, reasonMsg);
 
 				// if the dialog is not shown, pass the focus to his parent(ie. Notepad++)
-				if (!_hSelf->isVisible())
+				if (!isVisible())
 				{
 					(*_ppEditView)->grabFocus();
 				}
@@ -3477,8 +3477,10 @@ void FindReplaceDlg::findAllIn(InWhat op)
 			grabFocus(); // no hits
 		}
 	}
-	else // error - search folder doesn't exist
-		dlgItem(IDD_FINDINFILES_DIR_COMBO)->setFocus();
+	else if (QWidget* folder = dlgItem(IDD_FINDINFILES_DIR_COMBO)) // error - search folder doesn't exist
+	{
+		folder->setFocus(); // a macro can search before there is a dialog
+	}
 }
 
 Finder* FindReplaceDlg::createFinder()
