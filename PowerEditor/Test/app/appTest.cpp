@@ -2521,6 +2521,127 @@ private slots:
 		QCOMPARE(nppMenuItemCount(runMenu), runMenuItems);
 	}
 
+	// Presses Enter in a control of a dialog, which is to close it
+	static void enterCloses(QWidget* dialog, int focusId, Qt::Key key = Qt::Key_Return)
+	{
+		QWidget* control = nppFindControl(dialog, focusId);
+		QVERIFY(control);
+		control->setFocus();
+		QCOMPARE(dialog->focusWidget(), control);
+		QTest::keyClick(control, key);
+		QVERIFY(!dialog->isVisible());
+	}
+
+	// Enter presses OK also in the dialogs whose OK is not a default button, as Windows' dialogs do
+	void enterPressesOk()
+	{
+		const auto documentName = [this]()
+		{
+			return QString::fromWCharArray(currentBuffer()->getFileName());
+		};
+
+		// Renaming an unsaved document
+		command(IDM_FILE_NEW);
+		const QString before = documentName();
+		const auto rename = [&](const QString& name, int focusId, Qt::Key key)
+		{
+			whileModal([&](QWidget* dialog)
+			{
+				qobject_cast<QLineEdit*>(nppFindControl(dialog, IDC_STRING_EDIT))->setText(name);
+				enterCloses(dialog, focusId, key);
+			}, [this]() { command(IDM_FILE_RENAME); });
+		};
+		rename(QStringLiteral("notRenamed"), IDCANCEL, Qt::Key_Return);
+		QCOMPARE(documentName(), before);
+		rename(QStringLiteral("byReturn"), IDC_STRING_EDIT, Qt::Key_Return);
+		QCOMPARE(documentName(), QStringLiteral("byReturn"));
+		rename(QStringLiteral("byKeypad"), IDC_STRING_EDIT, Qt::Key_Enter);
+		QCOMPARE(documentName(), QStringLiteral("byKeypad"));
+		command(IDM_FILE_CLOSE);
+
+		// The dialogs of the Shortcut Mapper, for a command and for a Scintilla command
+		whileModal([&](QWidget* mapper)
+		{
+			auto* modify = qobject_cast<QAbstractButton*>(nppFindControl(mapper, IDM_BABYGRID_MODIFY));
+			auto* tabs = qobject_cast<QTabBar*>(nppFindControl(mapper, IDC_BABYGRID_TABBAR));
+			QVERIFY(modify && tabs);
+			for (const int tab : { 0, 4 })
+			{
+				tabs->setCurrentIndex(tab);
+				for (const int focusId : { IDC_KEY_COMBO, IDCANCEL })
+					whileModal([&](QWidget* dialog) { enterCloses(dialog, focusId); }, [&]() { modify->click(); });
+			}
+		}, [this]() { command(IDM_SETTING_SHORTCUT_MAPPER); });
+
+		// Find in these search results
+		openWithContent(QStringLiteral("enterFind.txt"), "needle one\nneedle two\n");
+		command(IDM_SEARCH_FIND);
+		resetFindOptions();
+		setComboText(IDFINDWHAT, QStringLiteral("needle"));
+		click(IDC_FINDALL_CURRENTFILE);
+		findDialog()->hide();
+		QVERIFY(finderText().contains("2 hits"));
+		// The panel whose results start with this
+		const auto panelWith = [this](const QByteArray& start) -> QWidget*
+		{
+			const QList<QDockWidget*> docks = mainWindow()->findChildren<QDockWidget*>();
+			for (QDockWidget* dock : docks)
+			{
+				auto* editor = dock->findChild<ScintillaEditBase*>();
+				if (editor && textOf(editor).startsWith(start))
+					return dock->widget();
+			}
+			return nullptr;
+		};
+		QWidget* results = panelWith("Search \"needle\"");
+		QVERIFY(results);
+		whileModal([](QWidget* dialog)
+		{
+			qobject_cast<QComboBox*>(nppFindControl(dialog, IDFINDWHAT_FIFOLDER))->setEditText(QStringLiteral("two"));
+			enterCloses(dialog, IDFINDWHAT_FIFOLDER);
+		}, [&]() { ::SendMessage(results, WM_COMMAND, NPPM_INTERNAL_FINDINFINDERDLG, 0); });
+
+		// They come in a panel of their own. Closing it only hides it, and other tests are not to find its text.
+		QWidget* found = panelWith("Search \"two\"");
+		QVERIFY(found);
+		auto* foundEditor = found->findChild<ScintillaEditBase*>();
+		QVERIFY(textOf(foundEditor).contains("Line 2: needle two"));
+		::SendMessage(found, WM_COMMAND, NPPM_INTERNAL_REMOVEFINDER, 0);
+		QTRY_VERIFY(!found->isVisible());
+		::SendMessage(foundEditor, SCI_SETREADONLY, 0, 0);
+		::SendMessage(foundEditor, SCI_CLEARALL, 0, 0);
+		::SendMessage(foundEditor, SCI_SETREADONLY, 1, 0);
+		command(IDM_FILE_CLOSE);
+	}
+
+	// Enter presses the button with the focus, and not the default button. "Yes" is the default of the question to save
+	// that comes when several documents are modified.
+	void enterPressesFocusedButton()
+	{
+		openWithContent(QStringLiteral("enterKept.txt"), "kept\n");
+		const QString kept = currentPath();
+		const QString first = _files.filePath(QStringLiteral("enterFirst.txt"));
+		const QString second = _files.filePath(QStringLiteral("enterSecond.txt"));
+		for (const QString& path : { first, second })
+		{
+			writeFile(path, "before\n");
+			open(path);
+			::SendMessage(currentEditor(), SCI_ADDTEXT, 7, reinterpret_cast<LPARAM>("change "));
+		}
+		send(NPPM_SWITCHTOFILE, 0, reinterpret_cast<LPARAM>(toW(kept).c_str()));
+		QCOMPARE(currentPath(), kept);
+
+		whileModal([this](QWidget* dialog)
+		{
+			enterCloses(dialog, IDIGNORE); // "No to all"
+			answerModalDialog(IDCANCEL); // the question for the second document, if this was taken for "Yes"
+		}, [this]() { command(IDM_FILE_CLOSEALL_TORIGHT); });
+		QCOMPARE(readFile(first), QByteArray("before\n"));
+		QCOMPARE(readFile(second), QByteArray("before\n"));
+		QCOMPARE(currentPath(), kept);
+		command(IDM_FILE_CLOSE);
+	}
+
 	void preferences()
 	{
 		command(IDM_SETTING_PREFERENCE);
@@ -4918,18 +5039,20 @@ QT_WARNING_POP
 	// The tab of the current document as it is seen, with real clicks through the window
 	QTabBar* currentTabBar() const
 	{
-		const QList<QTabBar*> bars = mainWindow()->findChildren<QTabBar*>();
-		for (QTabBar* candidate : bars)
+		// Panels that share a place have a tab bar too, so go by the names
+		QList<QTabBar*> bars;
+		for (const QString& name : { QStringLiteral("mainTabBar"), QStringLiteral("subTabBar") })
 		{
-			if (candidate->isVisible() && candidate->count() > 0 && candidate->parentWidget() && candidate->parentWidget()->isAncestorOf(currentEditor()))
-				return candidate;
+			auto* candidate = mainWindow()->findChild<QTabBar*>(name);
+			if (candidate && candidate->isVisible() && candidate->count() > 0)
+				bars << candidate;
 		}
 		for (QTabBar* candidate : bars)
 		{
-			if (candidate->isVisible() && candidate->count() > 0)
+			if (candidate->parentWidget() && candidate->parentWidget()->isAncestorOf(currentEditor()))
 				return candidate;
 		}
-		return nullptr;
+		return bars.isEmpty() ? nullptr : bars.first();
 	}
 
 	// A new document's tab shows its close and pin buttons at once, as the active tab, without the mouse over it

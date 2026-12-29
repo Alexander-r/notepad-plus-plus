@@ -21,7 +21,9 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QRadioButton>
+#include <QSignalSpy>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStatusBar>
@@ -976,8 +978,9 @@ private slots:
 		QCOMPARE(xmlDialog(QStringLiteral("Options")), dialog);
 		picture(QStringLiteral("xml-options"), dialog);
 
-		press(dialog, 2039);
+		QTest::keyClick(control<QPushButton>(dialog, 2039), Qt::Key_Return); // the button with the focus, and not OK
 		QCoreApplication::processEvents();
+		QCOMPARE(xmlDialog(QStringLiteral("Options")), dialog);
 		QVERIFY(!annotatedLines().isEmpty());
 		QVERIFY(annotation(1).contains("Example of annotation style #63"));
 		// They are drawn, for which the editor needs all these styles
@@ -1031,6 +1034,11 @@ private slots:
 			dialog->close();
 		});
 		xml(QStringLiteral("Debug window..."));
+		QDialog* debug = xmlDialog(QStringLiteral("Debug"));
+		QVERIFY(debug);
+		QSignalSpy cleared(control<QPushButton>(debug, 2053), &QPushButton::clicked);
+		QTest::keyClick(control<QPlainTextEdit>(debug, 2029), Qt::Key_Return);
+		QCOMPARE(cleared.count(), 0); // Enter in the text must not lose it
 		picture(QStringLiteral("xml-toolbar"));
 
 		// The icons in the tool bar

@@ -20,6 +20,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
+#include <QDialog>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -29,6 +30,7 @@
 #include <QTimer>
 #include <QMenuBar>
 #include <QMimeData>
+#include <QPushButton>
 #include <QResizeEvent>
 #include <QScreen>
 #include <QUrl>
@@ -108,6 +110,30 @@ namespace
 
 namespace
 {
+	// Enter presses the button with the focus in any dialog, also in the plugins', as Windows does for all programs. Qt
+	// leaves it to the default button when a button has no autoDefault, which Breeze takes from those inside of pages and
+	// groups, so that Enter on "Delete" would be OK. NppDialog has the rest of the rule, for the program's own dialogs.
+	class DialogButtonKeys final : public QObject
+	{
+	public:
+		using QObject::QObject;
+
+	protected:
+		bool eventFilter(QObject* watched, QEvent* event) override
+		{
+			if (event->type() != QEvent::KeyPress)
+				return false;
+			const auto* key = static_cast<QKeyEvent*>(event);
+			const bool isEnter = (key->key() == Qt::Key_Return && key->modifiers() == Qt::NoModifier)
+				|| (key->key() == Qt::Key_Enter && (key->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier);
+			auto* button = isEnter ? qobject_cast<QPushButton*>(watched) : nullptr;
+			if (!button || !qobject_cast<QDialog*>(button->window()))
+				return false;
+			button->click();
+			return true;
+		}
+	};
+
 	// Alt and F10 show and hide the menu bar when the settings keep it hidden
 	class HiddenMenuKeys : public QObject
 	{
@@ -269,6 +295,7 @@ void Notepad_plus_Window::init(HINSTANCE hInst, HWND parent, const wchar_t *cmdL
 	if (!nppGUI._menuBarShow)
 		mainWindow()->menuBar()->hide();
 	qApp->installEventFilter(new HiddenMenuKeys(mainWindow()));
+	qApp->installEventFilter(new DialogButtonKeys(mainWindow()));
 
 	if (cmdLineParams->_isNoTab || (nppGUI._tabStatus & TAB_HIDE))
 	{

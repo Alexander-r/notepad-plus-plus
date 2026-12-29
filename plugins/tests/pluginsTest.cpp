@@ -30,6 +30,7 @@
 #include <QRegularExpression>
 #include <QListWidget>
 #include <QPlainTextEdit>
+#include <QSignalSpy>
 #include <QTextBlock>
 
 // NppExec's interface for other plugins: see NppExec/src/PluginCommunication/nppexec_msgs.h
@@ -899,6 +900,19 @@ private slots:
 		}
 	}
 
+	// Enter presses the button with the focus, and OK only from elsewhere
+	static void pressEnterOn(QWidget* dialog, int id)
+	{
+		auto* button = qobject_cast<QPushButton*>(control(dialog, id));
+		auto* ok = qobject_cast<QPushButton*>(control(dialog, IDOK));
+		QVERIFY(button && ok);
+		QSignalSpy pressed(button, &QPushButton::clicked);
+		QSignalSpy accepted(ok, &QPushButton::clicked);
+		QTest::keyClick(button, Qt::Key_Return);
+		QCOMPARE(pressed.count(), 1);
+		QCOMPARE(accepted.count(), id == IDOK ? 1 : 0);
+	}
+
 	void dspellcheckSettings()
 	{
 		trigger(QStringLiteral("DSpellCheck"), QStringLiteral("Settings..."));
@@ -929,6 +943,12 @@ private slots:
 		QWidget* simple = tabs->widget(0); // as IDs are only unique within a page
 		auto* suggestions = qobject_cast<QLineEdit*>(control(simple, 1001)); // IDC_SUGGESTIONS_NUM
 		QVERIFY(suggestions);
+		suggestions->setText(QStringLiteral("6"));
+		pressEnterOn(dialog, IDCANCEL);
+		QVERIFY(!dialog->isVisible());
+		trigger(QStringLiteral("DSpellCheck"), QStringLiteral("Settings..."));
+		QTRY_VERIFY(dialog->isVisible());
+		QVERIFY(!readFile(pluginsConfigDir() + QStringLiteral("/DSpellCheck.ini")).contains("Suggestions_Number=6"));
 		suggestions->setText(QStringLiteral("7"));
 		qobject_cast<QAbstractButton*>(control(dialog, IDOK))->click();
 		QVERIFY(!dialog->isVisible());
@@ -1187,7 +1207,7 @@ private slots:
 				click(prompt, IDOK);
 				saved = true;
 			});
-			click(dialog, 1003); // IDSAVE
+			pressEnterOn(dialog, 1003); // IDSAVE
 			QVERIFY(saved);
 			auto* scripts = qobject_cast<QComboBox*>(control(dialog, 1004)); // IDC_CB_SCRIPT
 			QVERIFY(scripts && scripts->findText(QStringLiteral("my script")) >= 0);
@@ -1223,7 +1243,7 @@ private slots:
 					dialog->grab().save(dir + u'/' + QLatin1String(d.picture) + QStringLiteral(".png"));
 				QVERIFY2(dialog->isVisible(), d.item);
 				QVERIFY2(control(dialog, d.control), d.item);
-				click(dialog, d.close);
+				pressEnterOn(dialog, d.close);
 			}, [this, &d]() { trigger(QStringLiteral("NppExec"), QString::fromLatin1(d.item)); });
 		}
 

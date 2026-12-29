@@ -679,7 +679,8 @@ private slots:
 			auto* table = edit->findChild<QTableWidget*>();
 			for (const auto& [name, text] : { std::pair("SAMPLE", "from the dialog"), std::pair("GOPATH", "$HOME/elsewhere") })
 			{
-				edit->findChild<QPushButton*>(QStringLiteral("goAddVariable"))->click();
+				QTest::keyClick(edit->findChild<QPushButton*>(QStringLiteral("goAddVariable")), Qt::Key_Return); // not OK
+				QVERIFY(dialog->isVisible());
 				table->item(table->rowCount() - 1, 0)->setText(QString::fromLatin1(name));
 				table->item(table->rowCount() - 1, 1)->setText(QString::fromLatin1(text));
 			}

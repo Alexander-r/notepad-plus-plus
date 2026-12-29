@@ -27,12 +27,13 @@
 #include <QScreen>
 
 #include "NppControls.h"
+#include "NppDialog.h"
 
 // The Qt side of a dialog: tells the owner about the window events it may want to act on.
-class NppDialogWidget : public QDialog
+class NppDialogWidget : public NppDialog
 {
 public:
-	NppDialogWidget(StaticDialog* owner, QWidget* parent) : QDialog(parent), _owner(owner) {}
+	NppDialogWidget(StaticDialog* owner, QWidget* parent) : NppDialog(parent), _owner(owner) {}
 
 	void detach() { _owner = nullptr; }
 
@@ -52,21 +53,21 @@ protected:
 
 	void changeEvent(QEvent* event) override
 	{
-		QDialog::changeEvent(event);
+		NppDialog::changeEvent(event);
 		if (_owner && event->type() == QEvent::ActivationChange)
 			_owner->onActivationChanged(isActiveWindow());
 	}
 
 	void showEvent(QShowEvent* event) override
 	{
-		QDialog::showEvent(event);
+		NppDialog::showEvent(event);
 		if (_owner)
 			_owner->onVisibilityChanged(true);
 	}
 
 	void hideEvent(QHideEvent* event) override
 	{
-		QDialog::hideEvent(event);
+		NppDialog::hideEvent(event);
 		if (_owner)
 			_owner->onVisibilityChanged(false);
 	}

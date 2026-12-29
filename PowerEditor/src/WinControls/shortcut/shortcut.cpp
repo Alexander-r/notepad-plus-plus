@@ -45,6 +45,7 @@
 #include "ScintillaEditView.h"
 #include "resource.h"
 #include "Notepad_plus_Window.h"
+#include "NppDialog.h"
 #include "NppMenu.h"
 #include "keys.h"
 #include "ui_ShortcutDlg.h"
@@ -487,7 +488,7 @@ namespace
 
 int Shortcut::doDialog()
 {
-	QDialog dialog(_hParent);
+	NppDialog dialog(_hParent);
 	StaticDialog::applyDialogFont(&dialog);
 	Ui::ShortcutDlg ui;
 	ui.setupUi(&dialog);
@@ -1010,7 +1011,7 @@ void ScintillaAccelerator::updateMenuItemByID(const ScintillaKeyMap& skm, int id
 //This procedure uses _keyCombo as a temp. variable to store current settings which can then later be applied (by pressing OK)
 int ScintillaKeyMap::doDialog()
 {
-	QDialog dialog(_hParent);
+	NppDialog dialog(_hParent);
 	StaticDialog::applyDialogFont(&dialog);
 	Ui::ShortcutscintDlg ui;
 	ui.setupUi(&dialog);

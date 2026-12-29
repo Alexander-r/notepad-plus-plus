@@ -37,12 +37,14 @@
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTemporaryDir>
+#include <QPushButton>
 #include <QTest>
 #include <QTextBrowser>
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 
@@ -918,6 +920,15 @@ private slots:
 			options->setPlainText(before);
 			list->setCurrentRow(2);
 			QCOMPARE(dialog->findChild<QLineEdit*>(QStringLiteral("lspCommand"))->text(), QStringLiteral("clangd"));
+
+			// Enter on a button presses it, and not OK
+			const int count = list->count();
+			const QList<QPushButton*> buttons = dialog->findChildren<QPushButton*>();
+			const auto add = std::find_if(buttons.begin(), buttons.end(), [](const QPushButton* button) { return button->text() == QStringLiteral("Add"); });
+			QVERIFY(add != buttons.end());
+			QTest::keyClick(*add, Qt::Key_Return);
+			QVERIFY(dialog->isVisible());
+			QCOMPARE(list->count(), count + 1);
 			dialog->reject();
 		});
 		trigger(QStringLiteral("Settings..."));

@@ -50,6 +50,7 @@ void showDebugDlg() {
         clear->setProperty("nppId", 2053);
         auto* close = new QPushButton(QStringLiteral("Close"));
         close->setProperty("nppId", 2054);
+        close->setDefault(true); // or Qt takes the first button, and Enter in the text clears it
         QObject::connect(clear, &QPushButton::clicked, debugEdit, []() {
             debugText.clear();
             debugEdit->clear();

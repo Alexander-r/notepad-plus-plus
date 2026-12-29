@@ -3,6 +3,9 @@
 #include <QtTest>
 #include <QApplication>
 #include <QDialog>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QVBoxLayout>
 
 #include "StaticDialog.h"
 
@@ -44,6 +47,55 @@ private slots:
 		QCOMPARE(dlg.cancelCount, 1);
 		QVERIFY(!dlg.isVisible());
 		QVERIFY(dlg.isCreated());
+	}
+
+	// The button with the focus comes first, then the default button, then the one with the ID of OK
+	void enterPressesAButton()
+	{
+		TestDialog dlg;
+		dlg.init(nullptr, nullptr);
+		dlg.create();
+		auto* layout = new QVBoxLayout(dlg.getHSelf());
+		auto* edit = new QLineEdit;
+		layout->addWidget(edit);
+		const auto addButton = [layout](int id)
+		{
+			auto* button = new QPushButton;
+			button->setAutoDefault(false);
+			button->setProperty("nppId", id);
+			layout->addWidget(button);
+			return button;
+		};
+		QPushButton* other = addButton(1000);
+		QPushButton* ok = addButton(IDOK);
+		QPushButton* cancel = addButton(IDCANCEL);
+		QList<QPushButton*> clicked;
+		for (QPushButton* button : { other, ok, cancel })
+			connect(button, &QPushButton::clicked, this, [&clicked, button]() { clicked << button; });
+		dlg.display(true);
+
+		const auto enterIn = [&clicked](QWidget* control, int key = Qt::Key_Return, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+		{
+			clicked.clear();
+			control->setFocus();
+			QTest::keyClick(control, static_cast<Qt::Key>(key), modifiers);
+			return clicked;
+		};
+		QCOMPARE(enterIn(edit), QList<QPushButton*>{ ok });
+		QCOMPARE(enterIn(edit, Qt::Key_Enter, Qt::KeypadModifier), QList<QPushButton*>{ ok });
+		QCOMPARE(enterIn(edit, Qt::Key_Return, Qt::ControlModifier), QList<QPushButton*>{});
+		QCOMPARE(enterIn(cancel), QList<QPushButton*>{ cancel });
+		QCOMPARE(enterIn(ok), QList<QPushButton*>{ ok });
+
+		other->setDefault(true);
+		QCOMPARE(enterIn(edit), QList<QPushButton*>{ other });
+		QCOMPARE(enterIn(cancel), QList<QPushButton*>{ cancel });
+		other->setDefault(false);
+
+		ok->setEnabled(false);
+		QCOMPARE(enterIn(edit), QList<QPushButton*>{});
+		QVERIFY(dlg.isVisible());
+		QCOMPARE(dlg.cancelCount, 0);
 	}
 
 	void closingTheWindowCallsOnCancel()
