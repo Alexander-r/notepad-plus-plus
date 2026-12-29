@@ -2917,6 +2917,57 @@ private slots:
 		send(WM_COMMAND, IDM_FILE_CLOSE);
 	}
 
+	// All comment fields, and all delimiter fields, share one list of limited length, and each field adds its prefix
+	// to it. After a field that fills the list, the prefixes of the others went past its end.
+	void userLanguageWithTooLongField_data()
+	{
+		QTest::addColumn<int>("field");
+		QTest::addColumn<QByteArray>("listName");
+		QTest::newRow("comments") << IDC_COMMENTLINE_OPEN_EDIT << QByteArray("Comments");
+		QTest::newRow("delimiters") << IDC_DELIMITER1_BOUNDARYOPEN_EDIT << QByteArray("Delimiters");
+	}
+
+	void userLanguageWithTooLongField()
+	{
+		QFETCH(int, field);
+		QFETCH(QByteArray, listName);
+		NppParameters& params = NppParameters::getInstance();
+		const int nbLanguages = params.getNbUserLang();
+
+		command(IDM_LANG_USER_DLG);
+		QWidget* dialog = visibleDialogWith(IDC_LANGNAME_COMBO);
+		QVERIFY(dialog);
+		const auto buttonIn = [](QWidget* parent, int id) { return qobject_cast<QAbstractButton*>(nppFindControl(parent, id)); };
+		whileModal([&](QWidget* ask)
+		{
+			qobject_cast<QLineEdit*>(nppFindControl(ask, IDC_STRING_EDIT))->setText(QStringLiteral("LongField"));
+			buttonIn(ask, IDOK)->click();
+		}, [&]() { buttonIn(dialog, IDC_ADDNEW_BUTTON)->click(); });
+		QCOMPARE(params.getNbUserLang(), nbLanguages + 1);
+
+		auto* edit = qobject_cast<QPlainTextEdit*>(nppFindControl(dialog, field));
+		QVERIFY(edit);
+		edit->setPlainText(QString(max_char + 1000, QLatin1Char('a')));
+
+		const QString exported = _files.filePath(QStringLiteral("longField.xml"));
+		QVERIFY(params.exportUDLToFile(nbLanguages, exported.toStdWString()));
+
+		answerModalDialog(IDYES);
+		buttonIn(dialog, IDC_REMOVELANG_BUTTON)->click();
+		QCOMPARE(params.getNbUserLang(), nbLanguages);
+		command(IDM_LANG_USER_DLG);
+		QTRY_VERIFY(!dialog->isVisible());
+
+		// Loading refuses a list of max_char or longer
+		const QByteArray saved = readFile(exported);
+		const QByteArray tag = "<Keywords name=\"" + listName + "\">";
+		const qsizetype start = saved.indexOf(tag);
+		QVERIFY(start >= 0);
+		const QByteArray list = saved.mid(start + tag.size(), saved.indexOf('<', start + tag.size()) - start - tag.size());
+		QVERIFY(list.startsWith("00aaa"));
+		QVERIFY2(list.size() > max_char - 10 && list.size() < max_char, QByteArray::number(list.size()).constData());
+	}
+
 	void hiddenMenuBar()
 	{
 		QMainWindow* window = mainWindow();

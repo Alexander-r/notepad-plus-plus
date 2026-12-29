@@ -1729,6 +1729,9 @@ BOOL getFileAttributesExWithTimeout(const wchar_t* filePath, WIN32_FILE_ATTRIBUT
 
 	const bool completed = runWithTimeout(result, milliSec2wait, [path](Result& r)
 	{
+#ifdef _WIN32
+		nppSuppressDiskErrorBoxes();
+#endif
 		const QFileInfo info(path);
 		if (!info.exists())
 		{

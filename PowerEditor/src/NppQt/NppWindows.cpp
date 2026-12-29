@@ -133,6 +133,11 @@ void nppAllowOthersToForeground()
 	::AllowSetForegroundWindow(ASFW_ANY);
 }
 
+void nppSuppressDiskErrorBoxes()
+{
+	::SetThreadErrorMode(::GetThreadErrorMode() | SEM_FAILCRITICALERRORS, nullptr);
+}
+
 bool nppShellOpen(const QString& file, const QString& args, const QString& folder, QString* error)
 {
 	const std::wstring fileW = file.toStdWString();

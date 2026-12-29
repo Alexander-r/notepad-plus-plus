@@ -22,6 +22,9 @@ unsigned long nppSessionId();
 // Lets the running Notepad++ come to the front, which Windows grants only to the program the user is working in
 void nppAllowOthersToForeground();
 
+// Keeps Windows from showing message boxes of its own in the calling thread, such as "There is no disk in the drive"
+void nppSuppressDiskErrorBoxes();
+
 // ShellExecute "open": runs a program, in a console if it needs one, or opens a document or link with its program.
 // args is a command line. False if that failed, with the reason in error.
 bool nppShellOpen(const QString& file, const QString& args, const QString& folder, QString* error = nullptr);
