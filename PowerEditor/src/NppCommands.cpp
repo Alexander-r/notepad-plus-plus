@@ -1309,6 +1309,7 @@ void Notepad_plus::command(int id)
 				const QSignalBlocker silent(_pDocTab->tabs());
 				_pDocTab->tabs()->moveTab(currentTabIndex, newTabIndex);
 			}
+			_pDocTab->showCurrentTab();
 
 			// Notify plugins that the document order has changed
 			::SendMessage(_pDocTab->getHParent(), NPPM_INTERNAL_DOCORDERCHANGED, 0, newTabIndex);

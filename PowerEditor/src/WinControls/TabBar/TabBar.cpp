@@ -130,6 +130,8 @@ namespace
 				_owner->notify(NM_CLICK, tab);
 			}
 			QTabBar::mousePressEvent(event);
+			if (event->button() == Qt::LeftButton)
+				setDragLimits(event->position());
 		}
 
 		void contextMenuEvent(QContextMenuEvent* event) override
@@ -159,6 +161,7 @@ namespace
 			{
 				_isDragging = false;
 				_owner->setDragPoint(event->globalPosition().toPoint());
+				::SendMessage(_owner->getHParent(), NPPM_INTERNAL_DOCORDERCHANGED, 0, currentIndex());
 				const bool isOutside = !rect().contains(event->position().toPoint());
 				_owner->notify(isOutside ? TCN_TABDROPPEDOUTSIDE : TCN_TABDROPPED, currentIndex());
 			}
@@ -182,7 +185,17 @@ namespace
 				_hoveredTab = hovered;
 				syncButtons();
 			}
-			QTabBar::mouseMoveEvent(event);
+
+			// The dragged tab follows the pointer only as far as its group goes
+			QPointF position = event->position();
+			if (_isDragging && !_dragLimits.isNull())
+			{
+				position.setX(std::clamp(position.x(), _dragLimits.left(), _dragLimits.right()));
+				position.setY(std::clamp(position.y(), _dragLimits.top(), _dragLimits.bottom()));
+			}
+			QMouseEvent moved(event->type(), position, event->scenePosition(), event->globalPosition(), event->button(), event->buttons(), event->modifiers(), event->pointingDevice());
+			QTabBar::mouseMoveEvent(&moved);
+			event->setAccepted(moved.isAccepted());
 			syncMovingHighlight();
 		}
 
@@ -224,8 +237,8 @@ namespace
 					to = last;
 				else if (to > last)
 					to = 0;
-				if (to != from)
-					moveTab(from, to);
+				if (to != from && _owner->isSamePinGroup(from, to))
+					_owner->moveTabTo(from, to);
 			}
 			else if (hasControl || hasShift)
 			{
@@ -330,6 +343,33 @@ namespace
 		}
 
 	private:
+		// Where the pointer can take the tab pressed at this position, with pinned and other tabs in the bar. Null is anywhere.
+		void setDragLimits(const QPointF& pressed)
+		{
+			_dragLimits = QRectF();
+			const int tab = currentIndex();
+			if (_pressedTab == -1 || tab == -1)
+				return;
+
+			int first = tab;
+			while (first > 0 && _owner->isSamePinGroup(first - 1, tab))
+				--first;
+			int last = tab;
+			while (last < count() - 1 && _owner->isSamePinGroup(last + 1, tab))
+				++last;
+			if (first == 0 && last == count() - 1)
+				return;
+
+			const QRectF group = tabRect(first).united(tabRect(last));
+			const QRectF area = tabRect(tab);
+			_dragLimits = QRectF(pressed + group.topLeft() - area.topLeft(), pressed + group.bottomRight() - area.bottomRight());
+			const bool isVertical = (shape() == QTabBar::RoundedWest || shape() == QTabBar::RoundedEast);
+			if (isVertical)
+				_dragLimits.setCoords(-QWIDGETSIZE_MAX, _dragLimits.top(), QWIDGETSIZE_MAX, _dragLimits.bottom());
+			else
+				_dragLimits.setCoords(_dragLimits.left(), -QWIDGETSIZE_MAX, _dragLimits.right(), QWIDGETSIZE_MAX);
+		}
+
 		// While a tab is dragged, Qt shows a picture of it in a widget of its own. The active tab's bar goes on top of that.
 		void syncMovingHighlight()
 		{
@@ -410,6 +450,7 @@ namespace
 		int _middlePressedTab = -1;
 		int _hoveredTab = -1;
 		bool _isDragging = false;
+		QRectF _dragLimits;
 	};
 }
 
@@ -599,28 +640,50 @@ void TabBarPlus::setColour(COLORREF colour2Set, tabColourIndex i, DPIManagerV2*)
 void TabBarPlus::tabToStart(int index)
 {
 	const int from = (index == -1) ? getCurrentTabIndex() : index;
-	if (from > 0)
-	{
-		{
-			const QSignalBlocker silent(tabs());
-			tabs()->moveTab(from, 0);
-		}
-		notify(TCN_TABDROPPED, 0);
-	}
+	if (from <= 0)
+		return;
+
+	int to = from;
+	while (to > 0 && isSamePinGroup(from, to - 1))
+		--to;
+	moveTabTo(from, to);
 }
 
 void TabBarPlus::tabToEnd(int index)
 {
 	const int from = (index == -1) ? getCurrentTabIndex() : index;
 	const int last = getItemCount() - 1;
-	if (from >= 0 && from < last)
+	if (from < 0 || from > last)
+		return;
+
+	int to = from;
+	while (to < last && isSamePinGroup(from, to + 1))
+		++to;
+	moveTabTo(from, to);
+}
+
+void TabBarPlus::moveTabTo(int from, int to)
+{
 	{
-		{
-			const QSignalBlocker silent(tabs());
-			tabs()->moveTab(from, last);
-		}
-		notify(TCN_TABDROPPED, last);
+		const QSignalBlocker silent(tabs());
+		tabs()->moveTab(from, to);
 	}
+	::SendMessage(_hParent, NPPM_INTERNAL_DOCORDERCHANGED, 0, to);
+
+	activateAt(to);
+	showCurrentTab();
+	notify(TCN_SELCHANGE, to);
+}
+
+void TabBarPlus::showCurrentTab() const
+{
+	const int current = getCurrentTabIndex();
+	if (current == -1 || getItemCount() < 2)
+		return;
+
+	const QSignalBlocker silent(tabs());
+	tabs()->setCurrentIndex(current == 0 ? 1 : 0);
+	tabs()->setCurrentIndex(current);
 }
 
 void TabBarPlus::refresh()

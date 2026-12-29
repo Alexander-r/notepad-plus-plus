@@ -117,8 +117,16 @@ public :
 	virtual bool isTabPinned(int tabIndex) = 0;
 	static COLORREF colour(tabColourIndex i) { return _colours[i]; }
 
+	// Pinned tabs stand together at the start, and no tab is moved out of its group: that of the pinned or the other ones
+	bool isSamePinGroup(int tabIndex1, int tabIndex2) { return isTabPinned(tabIndex1) == isTabPinned(tabIndex2); }
 	void tabToStart(int index = -1);
 	void tabToEnd(int index = -1);
+
+	// Moves a tab within its group and makes it the active one
+	void moveTabTo(int from, int to);
+
+	// Scrolls to the active tab, as Qt does only when another tab becomes active and not when this one moves
+	void showCurrentTab() const;
 
 	void setTabPinButtonOrder(int) {}
 	void setTabCloseButtonOrder(int) {}

@@ -3988,8 +3988,11 @@ QT_WARNING_POP
 		QVERIFY(movedPin);
 		QVERIFY(movedPin->isVisibleTo(tabs));
 		screenshot(QStringLiteral("tabs-pinned"));
+		QVERIFY(currentBuffer()->isPinned());
 		movedPin->click();
-		QVERIFY(tabIndex(QStringLiteral("tabC.txt")) > 0);
+		QCOMPARE(tabIndex(QStringLiteral("tabC.txt")), 0); // just behind the pinned ones, of which none are left
+		QCOMPARE(currentPath(), _files.filePath(QStringLiteral("tabC.txt")));
+		QVERIFY(!currentBuffer()->isPinned());
 
 		// Removing the colour
 		send(NPPM_SWITCHTOFILE, 0, reinterpret_cast<LPARAM>(aPath.toStdWString().c_str()));
@@ -6007,6 +6010,170 @@ QT_WARNING_POP
 		for (const QString& path : { aPath, bPath, cPath })
 		{
 			switchToFile(path);
+			command(IDM_FILE_CLOSE);
+		}
+	}
+
+	// As in the original: pinned tabs stand together at the start in the order they were pinned, an unpinned one goes just
+	// behind them, and the moved tab becomes the active one and is in sight, also with more tabs than fit
+	void pinnedTabsStandTogether()
+	{
+		NppGUI& gui = NppParameters::getInstance().getNppGUI();
+		const int status = gui._tabStatus;
+		gui._tabStatus |= TAB_DRAGNDROP;
+		QStringList names;
+		for (int i = 0; i < 20; ++i)
+		{
+			names << QStringLiteral("group%1.txt").arg(i, 2, 10, QLatin1Char('0'));
+			openWithContent(names.last(), "x\n");
+		}
+		QTabBar* bar = tabBarWith(names.last());
+		QVERIFY(bar);
+		const int count = bar->count();
+		const auto indexOf = [&](int i) { return tabIndexIn(bar, names[i]); };
+		const auto activate = [&](int i) { switchToFile(_files.filePath(names[i])); };
+		const auto isActiveInSight = [&](int i)
+		{
+			const QRect area = bar->tabRect(indexOf(i));
+			return bar->currentIndex() == indexOf(i) && currentPath() == _files.filePath(names[i]) && area.left() >= 0 && area.right() <= bar->width();
+		};
+		QVERIFY(bar->tabRect(0).left() < 0); // more than fit
+
+		activate(12);
+		command(IDM_PINTAB);
+		QCOMPARE(indexOf(12), 0);
+		QVERIFY(isActiveInSight(12));
+		activate(15);
+		command(IDM_PINTAB);
+		QCOMPARE(indexOf(12), 0);
+		QCOMPARE(indexOf(15), 1);
+		QVERIFY(isActiveInSight(15));
+
+		// The button of a tab that is not active
+		activate(19);
+		auto* pin = qobject_cast<QAbstractButton*>(bar->tabButton(indexOf(17), QTabBar::LeftSide));
+		QVERIFY(pin);
+		pin->click();
+		QCOMPARE(indexOf(17), 2);
+		QVERIFY(isActiveInSight(17));
+
+		// Move to Start and End stay among the tabs of the same kind
+		activate(18);
+		command(IDM_VIEW_GOTO_START);
+		QCOMPARE(indexOf(18), 3);
+		QVERIFY(isActiveInSight(18));
+		command(IDM_VIEW_GOTO_END);
+		QCOMPARE(indexOf(18), count - 1);
+		QVERIFY(isActiveInSight(18));
+		activate(12);
+		command(IDM_VIEW_GOTO_END);
+		QCOMPARE(indexOf(12), 2);
+		QVERIFY(isActiveInSight(12));
+		command(IDM_VIEW_GOTO_START);
+		QCOMPARE(indexOf(12), 0);
+
+		// Shift and the wheel do not take a tab over the boundary, nor from one end to the other
+		const auto wheel = [bar](int delta)
+		{
+			QWheelEvent event(QPointF(5, 5), bar->mapToGlobal(QPointF(5, 5)), QPoint(), QPoint(0, delta), Qt::NoButton, Qt::ShiftModifier, Qt::NoScrollPhase, false);
+			QApplication::sendEvent(bar, &event);
+			QCoreApplication::processEvents();
+		};
+		wheel(120);
+		QCOMPARE(indexOf(12), 0);
+		wheel(-120);
+		QCOMPARE(indexOf(12), 1);
+		wheel(-120);
+		QCOMPARE(indexOf(12), 2);
+		wheel(-120);
+		QCOMPARE(indexOf(12), 2);
+
+		// Neither does dragging, which still works among the pinned ones
+		const auto drag = [bar](int tab, int distance)
+		{
+			QPoint now = bar->tabRect(tab).center();
+			QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, now);
+			for (int i = 0; i < 20; ++i)
+			{
+				now.rx() += distance / 20;
+				QTest::mouseMove(bar, now);
+				QCoreApplication::processEvents();
+			}
+			QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, now);
+			QTest::qWait(300);
+		};
+		const int width = bar->tabRect(0).width();
+		drag(2, 2 * width);
+		QCOMPARE(indexOf(12), 2);
+		drag(2, -2 * width);
+		QCOMPARE(indexOf(12), 0);
+		const QString unpinned = bar->tabText(3);
+		drag(3, -2 * width);
+		QCOMPARE(bar->tabText(3), unpinned);
+		drag(3, width);
+		QCOMPARE(bar->tabText(4), unpinned);
+		for (int i = 0; i < count; ++i)
+			QCOMPARE(reinterpret_cast<Buffer*>(send(NPPM_GETBUFFERIDFROMPOS, i, MAIN_VIEW))->isPinned(), i < 3);
+
+		// Unpinning, of the active one and with the button of another
+		activate(12);
+		command(IDM_PINTAB);
+		QCOMPARE(indexOf(12), 2);
+		QVERIFY(isActiveInSight(12));
+		const QString first = bar->tabText(0);
+		pin = qobject_cast<QAbstractButton*>(bar->tabButton(0, QTabBar::LeftSide));
+		QVERIFY(pin);
+		pin->click();
+		QCOMPARE(bar->tabText(1), first);
+		QCOMPARE(bar->currentIndex(), 1);
+
+		for (const QString& name : names)
+		{
+			switchToFile(_files.filePath(name));
+			command(IDM_FILE_CLOSE);
+		}
+		gui._tabStatus = status;
+	}
+
+	// The Document List follows the tabs when these change places
+	void documentListFollowsMovedTabs()
+	{
+		openWithContent(QStringLiteral("orderA.txt"), "a\n");
+		openWithContent(QStringLiteral("orderB.txt"), "b\n");
+		openWithContent(QStringLiteral("orderC.txt"), "c\n");
+		QTabBar* bar = tabBarWith(QStringLiteral("orderC.txt"));
+		QVERIFY(bar);
+		command(IDM_VIEW_DOCLIST);
+		QTreeWidget* list = nullptr;
+		const QList<QDockWidget*> docks = mainWindow()->findChildren<QDockWidget*>();
+		for (const QDockWidget* dock : docks)
+		{
+			if (auto* tree = dock->findChild<QTreeWidget*>(); tree && tree->headerItem()->text(0) == QStringLiteral("Name"))
+				list = tree;
+		}
+		QVERIFY(list);
+		const auto listed = [list]()
+		{
+			QStringList found;
+			for (QTreeWidgetItemIterator it(list); *it; ++it)
+			{
+				if ((*it)->text(0).startsWith(QStringLiteral("order")))
+					found << (*it)->text(0).first(6);
+			}
+			return found.join(u' ');
+		};
+		QCOMPARE(listed(), QStringLiteral("orderA orderB orderC"));
+		command(IDM_VIEW_GOTO_START);
+		QCOMPARE(listed(), QStringLiteral("orderC orderA orderB"));
+		command(IDM_VIEW_GOTO_END);
+		QCOMPARE(listed(), QStringLiteral("orderA orderB orderC"));
+		command(IDM_PINTAB);
+		QCOMPARE(listed(), QStringLiteral("orderC orderA orderB"));
+
+		command(IDM_VIEW_DOCLIST);
+		for (const char* name : { "orderA.txt", "orderB.txt", "orderC.txt" })
+		{
+			switchToFile(_files.filePath(QString::fromLatin1(name)));
 			command(IDM_FILE_CLOSE);
 		}
 	}
