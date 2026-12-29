@@ -5185,6 +5185,81 @@ QT_WARNING_POP
 		QVERIFY(!_sub->isVisible());
 	}
 
+	// A double click next to the tabs opens a new document, and one on a tab closes it when that is chosen
+	void tabBarDoubleClick()
+	{
+		NppGUI& nppGUI = NppParameters::getInstance().getNppGUI();
+		const int statusBefore = nppGUI._tabStatus;
+		nppGUI._tabStatus &= ~TAB_DBCLK2CLOSE;
+		const QString pathA = _files.filePath(QStringLiteral("doubleClickA.txt"));
+		const QString pathB = _files.filePath(QStringLiteral("doubleClickB.txt"));
+		// In the other view, whose bar has room next to the tabs, whatever other tests have open
+		openWithContent(QStringLiteral("doubleClickA.txt"), "a\n");
+		command(IDM_VIEW_GOTO_ANOTHER_VIEW);
+		openWithContent(QStringLiteral("doubleClickB.txt"), "b\n");
+		QTabBar* bar = currentTabBar();
+		QVERIFY(bar);
+		const int count = bar->count();
+		QCOMPARE(count, 2);
+		const auto indexOf = [bar](const QString& name)
+		{
+			for (int i = 0; i < bar->count(); ++i)
+			{
+				if (bar->tabText(i).contains(name))
+					return i;
+			}
+			return -1;
+		};
+		const auto doubleClick = [this, bar](const QPoint& position, Qt::MouseButton button = Qt::LeftButton)
+		{
+			// Through the window, which sends the clicks before it as well
+			QTest::mouseDClick(mainWindow()->windowHandle(), button, Qt::NoModifier, bar->mapTo(mainWindow(), position));
+			QCoreApplication::processEvents();
+		};
+
+		// On a tab it does no more than a click, unless chosen
+		doubleClick(bar->tabRect(indexOf(QStringLiteral("doubleClickA"))).center());
+		QCOMPARE(bar->count(), count);
+		QCOMPARE(currentPath(), pathA);
+
+		// Next to the tabs, up to the end of the bar, which is as wide as the editor
+		QVERIFY(bar->width() >= currentEditor()->width() - 4);
+		for (const int x : { bar->tabRect(count - 1).right() + 20, bar->width() - 3 })
+		{
+			doubleClick(QPoint(x, bar->height() / 2), Qt::RightButton);
+			QCOMPARE(bar->count(), count);
+			doubleClick(QPoint(x, bar->height() / 2));
+			QCOMPARE(bar->count(), count + 1);
+			QCOMPARE(bar->currentIndex(), count);
+			QCOMPARE(editorText(), QByteArray());
+			command(IDM_FILE_CLOSE);
+			QCOMPARE(bar->count(), count);
+		}
+
+		// Chosen, it closes the tab under the mouse, and still opens a document next to them
+		nppGUI._tabStatus |= TAB_DBCLK2CLOSE;
+		doubleClick(bar->tabRect(indexOf(QStringLiteral("doubleClickA"))).center());
+		QCOMPARE(bar->count(), count - 1);
+		QCOMPARE(indexOf(QStringLiteral("doubleClickA")), -1);
+		QVERIFY(indexOf(QStringLiteral("doubleClickB")) != -1);
+		doubleClick(QPoint(bar->width() - 3, bar->height() / 2));
+		QCOMPARE(bar->count(), count);
+		command(IDM_FILE_CLOSE);
+
+		// One with changes asks first, and stays with Cancel
+		send(NPPM_SWITCHTOFILE, 0, reinterpret_cast<LPARAM>(toW(pathB).c_str()));
+		::SendMessage(currentEditor(), SCI_ADDTEXT, 1, reinterpret_cast<LPARAM>("x"));
+		answerModalDialog(IDCANCEL);
+		doubleClick(bar->tabRect(indexOf(QStringLiteral("doubleClickB"))).center());
+		QVERIFY(_asked && _asked->contains(QStringLiteral("doubleClickB")));
+		QCOMPARE(bar->count(), count - 1);
+		::SendMessage(currentEditor(), SCI_UNDO, 0, 0);
+		QCOMPARE(currentPath(), pathB);
+		command(IDM_FILE_CLOSE);
+		QVERIFY(!_sub->isVisible());
+		nppGUI._tabStatus = statusBefore;
+	}
+
 	// Pin Tab and Close in the menu of a tab that was not active, with real clicks through the window
 	void tabMenuActsOnClickedTab()
 	{

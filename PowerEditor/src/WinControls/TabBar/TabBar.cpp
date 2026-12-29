@@ -264,11 +264,18 @@ namespace
 			}
 		}
 
+		// A double click next to the tabs opens a new document, and one on a tab closes it if the preferences say so
 		void mouseDoubleClickEvent(QMouseEvent* event) override
 		{
-			if (event->button() == Qt::LeftButton)
-				_owner->notify(NM_DBLCLK, tabAt(event->position().toPoint()));
 			QTabBar::mouseDoubleClickEvent(event);
+			if (event->button() != Qt::LeftButton)
+				return;
+
+			const int tab = tabAt(event->position().toPoint());
+			if (tab == -1)
+				::SendMessage(_owner->getHParent(), WM_COMMAND, IDM_FILE_NEW, 0);
+			else if (NppParameters::getInstance().getNppGUI()._tabStatus & TAB_DBCLK2CLOSE)
+				_owner->notify(TCN_TABDELETE, tab);
 		}
 
 		void paintEvent(QPaintEvent* event) override
