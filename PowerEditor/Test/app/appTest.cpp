@@ -4905,6 +4905,131 @@ QT_WARNING_POP
 		QVERIFY(firstItems.first().startsWith(QStringLiteral("Cut")));
 	}
 
+	// The commands of a tab's menu work on the active document, so a right click makes the tab the active one first
+	void tabRightClickSelectsTab()
+	{
+		const QString pathA = _files.filePath(QStringLiteral("rightSelectA.txt"));
+		const QString pathB = _files.filePath(QStringLiteral("rightSelectB.txt"));
+		const QString pathC = _files.filePath(QStringLiteral("rightSelectC.txt"));
+		openWithContent(QStringLiteral("rightSelectA.txt"), "a\n");
+		openWithContent(QStringLiteral("rightSelectB.txt"), "b\n");
+		QTabBar* bar = currentTabBar();
+		QVERIFY(bar);
+		const int tabB = bar->currentIndex();
+		const auto rightClick = [](QTabBar* on, int tab)
+		{
+			QTest::mouseClick(on, Qt::RightButton, Qt::NoModifier, on->tabRect(tab).center());
+		};
+		rightClick(bar, tabB - 1);
+		QCOMPARE(bar->currentIndex(), tabB - 1);
+		QCOMPARE(currentPath(), pathA);
+		QCOMPARE(editorText(), QByteArray("a\n"));
+
+		// Next to the tabs it changes nothing
+		QTest::mouseClick(bar, Qt::RightButton, Qt::NoModifier, QPoint(bar->tabRect(bar->count() - 1).right() + 20, bar->height() / 2));
+		QCOMPARE(currentPath(), pathA);
+
+		// Also from the other view
+		openWithContent(QStringLiteral("rightSelectC.txt"), "c\n");
+		command(IDM_VIEW_GOTO_ANOTHER_VIEW);
+		QCOMPARE(send(NPPM_GETCURRENTVIEW), LRESULT(SUB_VIEW));
+		QCOMPARE(currentPath(), pathC);
+		const int other = bar->currentIndex() == tabB ? tabB - 1 : tabB;
+		rightClick(bar, other);
+		QCOMPARE(send(NPPM_GETCURRENTVIEW), LRESULT(MAIN_VIEW));
+		QCOMPARE(currentPath(), other == tabB ? pathB : pathA);
+
+		for (const QString& path : { pathC, pathB, pathA })
+		{
+			send(NPPM_SWITCHTOFILE, 0, reinterpret_cast<LPARAM>(path.toStdWString().c_str()));
+			QCOMPARE(currentPath(), path);
+			command(IDM_FILE_CLOSE);
+		}
+		QVERIFY(!_sub->isVisible());
+	}
+
+	// Pin Tab and Close in the menu of a tab that was not active, with real clicks through the window
+	void tabMenuActsOnClickedTab()
+	{
+		if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland")))
+			QSKIP("Wayland shows no menu for a simulated click");
+
+		const QString pathB = _files.filePath(QStringLiteral("menuTabB.txt"));
+		const QString pathC = _files.filePath(QStringLiteral("menuTabC.txt"));
+		openWithContent(QStringLiteral("menuTabA.txt"), "a\n");
+		openWithContent(QStringLiteral("menuTabB.txt"), "b\n");
+		openWithContent(QStringLiteral("menuTabC.txt"), "c\n");
+		const Buffer* bufferC = currentBuffer();
+		QTabBar* bar = currentTabBar();
+		QVERIFY(bar);
+		QWindow* window = mainWindow()->windowHandle();
+		QVERIFY(window);
+
+		const auto chooseOnTab = [&](int tab, int commandId)
+		{
+			bool isChosen = false;
+			QTimer watch;
+			QObject::connect(&watch, &QTimer::timeout, &watch, [&]()
+			{
+				auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+				if (!menu)
+					return;
+				watch.stop();
+				QAction* chosen = nppFindMenuAction(menu, commandId);
+				if (chosen && chosen->isEnabled())
+				{
+					menu->setActiveAction(chosen);
+					QTest::keyClick(menu, Qt::Key_Return);
+					isChosen = true;
+				}
+				else
+				{
+					menu->close();
+				}
+			});
+			watch.start(10);
+			// From the last menu's item back to the tab, as after a menu Qt goes by the widget last under the pointer
+			const QPoint onTab = bar->mapTo(mainWindow(), bar->tabRect(tab).center());
+			QTest::mouseMove(window, onTab + QPoint(5, 0));
+			QTest::mouseMove(window, onTab);
+			QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, onTab);
+			QTest::qWait(150);
+			return isChosen;
+		};
+		const auto indexOf = [bar](const QString& name)
+		{
+			for (int i = 0; i < bar->count(); ++i)
+			{
+				if (bar->tabText(i) == name)
+					return i;
+			}
+			return -1;
+		};
+
+		const int count = bar->count();
+		QCOMPARE(currentPath(), pathC);
+		QVERIFY(chooseOnTab(indexOf(QStringLiteral("menuTabA.txt")), IDM_FILE_CLOSE));
+		QCOMPARE(bar->count(), count - 1);
+		QCOMPARE(indexOf(QStringLiteral("menuTabA.txt")), -1);
+		QVERIFY(indexOf(QStringLiteral("menuTabB.txt")) != -1);
+		QVERIFY(indexOf(QStringLiteral("menuTabC.txt")) != -1);
+
+		// Pinning comes last, as it moves the tab to the start, which can be out of sight
+		send(NPPM_SWITCHTOFILE, 0, reinterpret_cast<LPARAM>(pathC.toStdWString().c_str()));
+		QCOMPARE(currentPath(), pathC);
+		QVERIFY(chooseOnTab(indexOf(QStringLiteral("menuTabB.txt")), IDM_PINTAB));
+		QCOMPARE(currentPath(), pathB);
+		QVERIFY(currentBuffer()->isPinned());
+		QVERIFY(!bufferC->isPinned());
+
+		command(IDM_PINTAB);
+		QVERIFY(!currentBuffer()->isPinned());
+		command(IDM_FILE_CLOSE);
+		send(NPPM_SWITCHTOFILE, 0, reinterpret_cast<LPARAM>(pathC.toStdWString().c_str()));
+		QCOMPARE(currentPath(), pathC);
+		command(IDM_FILE_CLOSE);
+	}
+
 	// Files dragged from a file manager open wherever they are dropped on the window, the editor included
 	void filesDroppedOnEditorOpen()
 	{

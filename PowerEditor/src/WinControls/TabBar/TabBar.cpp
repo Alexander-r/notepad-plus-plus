@@ -111,9 +111,14 @@ namespace
 		void mousePressEvent(QMouseEvent* event) override
 		{
 			const int tab = tabAt(event->position().toPoint());
-			// As on Win32: the right click activates nothing by itself. Its menu comes with the context menu event.
+			// As on Win32, a right click selects the tab as well, as the commands of its menu work on the active document.
+			// The menu comes with the context menu event.
 			if (event->button() == Qt::RightButton)
+			{
+				if (tab != -1)
+					setCurrentIndex(tab);
 				return;
+			}
 			if (event->button() == Qt::MiddleButton)
 			{
 				_middlePressedTab = tab;
