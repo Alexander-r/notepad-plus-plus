@@ -585,7 +585,10 @@ void TabBarPlus::applySettings()
 	const int status = NppParameters::getInstance().getNppGUI()._tabStatus;
 	tabs()->setTabsClosable((status & TAB_CLOSEBUTTON) != 0);
 	tabs()->setMovable((status & TAB_DRAGNDROP) != 0);
-	tabs()->setShape((status & TAB_VERTICAL) ? QTabBar::RoundedWest : QTabBar::RoundedNorth);
+	const bool isVertical = (status & TAB_VERTICAL) != 0;
+	tabs()->setShape(isVertical ? QTabBar::RoundedWest : QTabBar::RoundedNorth);
+	// QTabBar keeps a fixed height in both shapes. Upright that would be the length of all tabs, and the window would grow with it.
+	tabs()->setSizePolicy(isVertical ? QSizePolicy::Fixed : QSizePolicy::Preferred, isVertical ? QSizePolicy::Preferred : QSizePolicy::Fixed);
 	applyTabColours();
 	if (auto* bar = dynamic_cast<DocumentTabBar*>(tabs()))
 		bar->syncButtons();

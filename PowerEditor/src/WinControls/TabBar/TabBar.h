@@ -141,7 +141,7 @@ public :
 	void setDragPoint(const QPoint& globalPoint);
 
 protected:
-	void applySettings();
+	virtual void applySettings();
 	void applyTabColours();
 
 	POINT _draggingPoint{}; // coordinate of Screen
