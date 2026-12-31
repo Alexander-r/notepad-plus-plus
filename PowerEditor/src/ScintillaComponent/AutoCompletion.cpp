@@ -23,6 +23,7 @@
 
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
@@ -30,6 +31,7 @@
 #include <locale>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -483,60 +485,107 @@ void AutoCompletion::getWordArray(std::vector<std::string>& wordArray, const cha
 	if (nppGUI._autocIgnoreNumbers && isAllDigits(beginChars))
 		return;
 
+	static constexpr std::string_view wordStops = " \t\n\r.,;:\"(){}=<>'+!?[]";
 	std::string expr = "\\<";
 	expr += beginChars;
 	expr += "[^ \\t\\n\\r.,;:\"(){}=<>'+!?\\[\\]]+";
 
-	size_t docLength = _pEditView->execute(SCI_GETLENGTH);
+	const size_t docLength = _pEditView->execute(SCI_GETLENGTH);
 
 	int flags = SCFIND_WORDSTART | SCFIND_REGEXP | SCFIND_POSIX;
 
-	if (!_ignoreCase || (!_funcCompletionActive && _curLang == L_TEXT))
+	const bool matchCase = !_ignoreCase || (!_funcCompletionActive && _curLang == L_TEXT);
+	if (matchCase)
 		flags |= SCFIND_MATCHCASE;
 
 	_pEditView->execute(SCI_SETSEARCHFLAGS, flags);
-	intptr_t posFind = _pEditView->searchInTarget(expr, 0, docLength);
+
+	// This runs while typing, and the regular expression takes long in a large document. So the text is searched directly
+	// for the same words, and the regular expression decides only where characters outside ASCII matter.
+	const std::string_view text(reinterpret_cast<const char*>(_pEditView->execute(SCI_GETCHARACTERPOINTER)), docLength);
+	const std::string_view begin = beginChars;
+
+	const auto isAsciiWordChar = [](char c) {
+		return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+	};
+	const auto fold = [matchCase](char c) {
+		return (!matchCase && c >= 'A' && c <= 'Z') ? static_cast<char>(c + ('a' - 'A')) : c;
+	};
+	const auto isSame = [&fold](char a, char b) { return fold(a) == fold(b); };
+
+	std::array<bool, 256> isStop{};
+	for (const char c : wordStops)
+		isStop[static_cast<unsigned char>(c)] = true;
+
+	const auto codePage = _pEditView->execute(SCI_GETCODEPAGE);
+	bool isDirect = !begin.empty() && std::all_of(begin.begin(), begin.end(), isAsciiWordChar) && (codePage == 0 || codePage == SC_CP_UTF8);
+	if (isDirect && !matchCase && codePage == SC_CP_UTF8)
+	{
+		// The Kelvin sign is the only character outside ASCII whose lower case is in it
+		isDirect = text.find("\xE2\x84\xAA") == std::string_view::npos;
+	}
+
+	// Next word from the given position, as start and end. The start is npos if there is none.
+	using Range = std::pair<size_t, size_t>;
+	static constexpr Range notFound{ std::string_view::npos, 0 };
+
+	const auto findByExpr = [&](size_t from) -> Range {
+		if (_pEditView->searchInTarget(expr, from, docLength) < 0)
+			return notFound;
+		return { _pEditView->execute(SCI_GETTARGETSTART), _pEditView->execute(SCI_GETTARGETEND) };
+	};
+
+	const auto findWord = [&](size_t from) -> Range {
+		if (!isDirect)
+			return findByExpr(from);
+
+		const char first = fold(begin[0]);
+		for (size_t i = from; i + begin.size() < docLength; ++i)
+		{
+			if (fold(text[i]) != first || (i > 0 && isAsciiWordChar(text[i - 1])))
+				continue;
+
+			size_t end = i + begin.size();
+			if (isStop[static_cast<unsigned char>(text[end])] || !std::equal(begin.begin(), begin.end(), text.begin() + i, isSame))
+				continue;
+
+			if (i > 0 && static_cast<unsigned char>(text[i - 1]) >= 0x80) // a letter or not?
+				return findByExpr(i);
+
+			while (end < docLength && !isStop[static_cast<unsigned char>(text[end])])
+			{
+				if (codePage == SC_CP_UTF8 && static_cast<unsigned char>(text[end]) >= 0xF0) // it ends a word at emoji and the like
+					return findByExpr(i);
+				++end;
+			}
+			return { i, end };
+		}
+		return notFound;
+	};
 
 	const std::string boxId = "\x1E" + std::to_string(BOX_IMG_ID);
 	const std::string funcId = "\x1E" + std::to_string(FUNC_IMG_ID);
 
-	while (posFind >= 0)
-	{
-		intptr_t wordStart = _pEditView->execute(SCI_GETTARGETSTART);
-		intptr_t wordEnd = _pEditView->execute(SCI_GETTARGETEND);
+	std::unordered_set<std::string_view> keyWords;
+	if (_funcCompletionActive)
+		keyWords.insert(_keyWordArray.begin(), _keyWordArray.end());
 
-		size_t foundTextLen = wordEnd - wordStart;
-		if (foundTextLen < bufSize)
-		{
-			char w[bufSize]{};
-			_pEditView->getGenericText(w, bufSize, wordStart, wordEnd);
-			if (!excludeChars || (std::strncmp(w, excludeChars, bufSize) != 0))
-			{
-				if (_funcCompletionActive)
-				{
-					if (isInList(w + boxId, _keyWordArray))
-					{
-						if (!isInList(w + boxId, wordArray))
-							wordArray.push_back(w + boxId);
-					}
-					else if (isInList(w + funcId, _keyWordArray))
-					{
-						if (!isInList(w + funcId, wordArray))
-							wordArray.push_back(w + funcId);
-					}
-					else if (!isInList(w, wordArray))
-					{
-						wordArray.push_back(w);
-					}
-				}
-				else
-				{
-					if (!isInList(w, wordArray))
-						wordArray.push_back(w);
-				}
-			}
-		}
-		posFind = _pEditView->searchInTarget(expr, wordEnd, docLength);
+	std::unordered_set<std::string> foundWords;
+	for (Range word = findWord(0); word.first != std::string_view::npos; word = findWord(word.second))
+	{
+		if (word.second - word.first >= bufSize)
+			continue;
+
+		std::string w(text.substr(word.first, word.second - word.first));
+		w.resize(std::strlen(w.c_str())); // up to a null character
+		if ((excludeChars && w == excludeChars) || !foundWords.insert(w).second)
+			continue;
+
+		if (keyWords.contains(w + boxId))
+			w += boxId;
+		else if (keyWords.contains(w + funcId))
+			w += funcId;
+		wordArray.push_back(std::move(w));
 	}
 }
 
