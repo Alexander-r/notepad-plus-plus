@@ -5523,6 +5523,98 @@ QT_WARNING_POP
 		gui._tabStatus = status;
 	}
 
+	// Vertical tabs stand to the left of the text, at the full height of the view, also with two views and after switching back
+	void verticalTabsStandLeftOfTheText()
+	{
+		openWithContent(QStringLiteral("vertA.txt"), "a\n");
+		openWithContent(QStringLiteral("vertB.txt"), "b\n");
+		openWithContent(QStringLiteral("vertC.txt"), "c\n");
+		NppGUI& gui = NppParameters::getInstance().getNppGUI();
+		const int status = gui._tabStatus;
+		const auto setVertical = [this, &gui](bool isVertical)
+		{
+			gui._tabStatus = isVertical ? (gui._tabStatus | TAB_VERTICAL) : (gui._tabStatus & ~TAB_VERTICAL);
+			::SendMessage(mainWindow(), NPPM_INTERNAL_VERTICALTABBAR, 0, 0);
+			QTest::qWait(50);
+		};
+		const auto restore = qScopeGuard([&gui, &setVertical, status]() { gui._tabStatus = status; setVertical(status & TAB_VERTICAL); });
+		gui._tabStatus |= TAB_DRAGNDROP;
+
+		const auto check = [](const QTabBar* bar, const QWidget* editor, bool isVertical)
+		{
+			QVERIFY(bar && bar->isVisible() && editor->isVisible());
+			const QRect tabs = bar->geometry();
+			const QRect text = editor->geometry();
+			const QRect pane = bar->parentWidget()->rect();
+			if (isVertical)
+			{
+				QCOMPARE(tabs.topLeft(), QPoint(0, 0));
+				QCOMPARE(tabs.height(), pane.height());
+				QCOMPARE(tabs.width(), bar->sizeHint().width());
+				QCOMPARE(text, QRect(tabs.width(), 0, pane.width() - tabs.width(), pane.height()));
+			}
+			else
+			{
+				QCOMPARE(tabs.topLeft(), QPoint(0, 0));
+				QCOMPARE(tabs.width(), pane.width());
+				QCOMPARE(tabs.height(), bar->sizeHint().height());
+				QCOMPARE(text, QRect(0, tabs.height(), pane.width(), pane.height() - tabs.height()));
+			}
+		};
+
+		setVertical(true);
+		QTabBar* bar = currentTabBar();
+		check(bar, currentEditor(), true);
+		if (QTest::currentTestFailed())
+			return;
+		QVERIFY(bar->tabRect(1).top() >= bar->tabRect(0).bottom());
+
+		// Dragging along the bar changes the order
+		const QString dragged = bar->tabText(bar->currentIndex());
+		const int from = bar->currentIndex();
+		QVERIFY(from > 0);
+		QPoint now = bar->tabRect(from).center();
+		const int end = now.y() - bar->tabRect(from - 1).height() * 3 / 4; // past the middle of the tab above
+		QTest::mousePress(bar, Qt::LeftButton, Qt::NoModifier, now);
+		while (now.y() > end)
+		{
+			now.ry() -= 10;
+			QTest::mouseMove(bar, now);
+			QCoreApplication::processEvents();
+		}
+		QTest::mouseRelease(bar, Qt::LeftButton, Qt::NoModifier, now);
+		QTest::qWait(300);
+		QCOMPARE(bar->tabText(from - 1), dragged);
+
+		command(IDM_VIEW_GOTO_ANOTHER_VIEW);
+		QVERIFY(_sub->isVisible());
+		QTest::qWait(50);
+		check(mainWindow()->findChild<QTabBar*>(QStringLiteral("mainTabBar")), _main, true);
+		check(mainWindow()->findChild<QTabBar*>(QStringLiteral("subTabBar")), _sub, true);
+		if (QTest::currentTestFailed())
+			return;
+
+		// More tabs than fit: the bar scrolls and does not make the window taller
+		const int height = mainWindow()->height();
+		for (int i = 0; i < 20; ++i)
+			openWithContent(QStringLiteral("vertMany%1.txt").arg(i), "x\n");
+		QTest::qWait(50);
+		QCOMPARE(mainWindow()->height(), height);
+		check(currentTabBar(), currentEditor(), true);
+		const auto* scroll = currentTabBar()->findChild<QToolButton*>(QStringLiteral("ScrollLeftButton"));
+		QVERIFY(scroll && scroll->isVisible());
+		QVERIFY(currentTabBar()->rect().contains(currentTabBar()->tabRect(currentTabBar()->currentIndex()).center()));
+		if (const QString dir = qEnvironmentVariable("NPP_TEST_APP_DIR"); !dir.isEmpty())
+			mainWindow()->grab().save(dir + QStringLiteral("/vertical-tabs.png"));
+
+		setVertical(false);
+		check(mainWindow()->findChild<QTabBar*>(QStringLiteral("mainTabBar")), _main, false);
+		check(mainWindow()->findChild<QTabBar*>(QStringLiteral("subTabBar")), _sub, false);
+		for (int i = 0; i < 40 && _sub->isVisible(); ++i) // the other view goes away with its last document
+			command(IDM_FILE_CLOSE);
+		QVERIFY(!_sub->isVisible());
+	}
+
 	void splitterBetweenViews()
 	{
 		openWithContent(QStringLiteral("splitA.txt"), "a\n");

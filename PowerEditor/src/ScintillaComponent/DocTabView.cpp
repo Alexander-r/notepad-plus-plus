@@ -17,10 +17,10 @@
 
 #include "DocTabView.h"
 
+#include <QBoxLayout>
 #include <QSignalBlocker>
 #include <QTabBar>
 #include <QVariant>
-#include <QVBoxLayout>
 #include <QWidget>
 
 #include <cwchar>
@@ -42,12 +42,13 @@ void DocTabView::init(HINSTANCE hInst, HWND parent, ScintillaEditView* pView, un
 	_pView = pView;
 
 	_pane = new QWidget(parent);
-	auto* layout = new QVBoxLayout(_pane);
+	auto* layout = new QBoxLayout(QBoxLayout::TopToBottom, _pane);
 	layout->setContentsMargins(0, 0, 0, 0);
 	layout->setSpacing(0);
 	layout->addWidget(_hSelf);
 	layout->addWidget(pView->getHSelf(), 1);
 	_pane->hide(); // until display()
+	applySettings(); // again, now that there is a layout
 
 	_iconSets.resize(3);
 	_iconSets[0].create(docTabIconIDs, static_cast<int>(std::size(docTabIconIDs)));
@@ -55,6 +56,16 @@ void DocTabView::init(HINSTANCE hInst, HWND parent, ScintillaEditView* pView, un
 	_iconSets[2].create(docTabIconIDs_darkMode, static_cast<int>(std::size(docTabIconIDs_darkMode)));
 
 	_iconSetChoice = (indexChoice < _iconSets.size()) ? indexChoice : 0;
+}
+
+void DocTabView::applySettings()
+{
+	TabBarPlus::applySettings();
+	if (!_pane)
+		return;
+
+	const bool isVertical = (NppParameters::getInstance().getNppGUI()._tabStatus & TAB_VERTICAL) != 0;
+	static_cast<QBoxLayout*>(_pane->layout())->setDirection(isVertical ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
 }
 
 void DocTabView::display(bool toShow) const

@@ -54,7 +54,7 @@ public:
 
 	void resizeIconsDpi() {} // Qt scales icons
 
-	// The tab bar above its editor
+	// The tab bar above its editor, or to the left of it with vertical tabs
 	HWND paneWidget() const override { return _pane; }
 
 	// Shows or hides the whole view
@@ -71,6 +71,9 @@ public:
 	static void setIndividualTabColour(BufferID bufferId, int colorId);
 	int getIndividualTabColourId(int tabIndex) override;
 	bool isTabPinned(int tabIndex) override;
+
+protected:
+	void applySettings() override;
 
 private :
 	ScintillaEditView *_pView = nullptr;
