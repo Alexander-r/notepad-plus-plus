@@ -300,6 +300,7 @@ public:
 	}
 
 	void getVisibleStartAndEndPosition(intptr_t* startPos, intptr_t* endPos);
+	void redrawLines(intptr_t position, intptr_t length) const; // only the lines of this text, not the whole view
     char * getWordFromRange(char * txt, size_t size, size_t pos1, size_t pos2);
 	char * getSelectedTextToMultiChar(char * txt, size_t size, bool expand = true);
 	std::wstring getSelectedTextToWChar(bool expand = true, Sci_Position* selCharNumber = nullptr);

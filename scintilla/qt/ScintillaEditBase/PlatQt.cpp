@@ -465,7 +465,14 @@ void SurfaceImpl::FillRectangle(PRectangle rc, Surface &surfacePattern)
 	// Tile pattern over rectangle
 	SurfaceImpl *surface = dynamic_cast<SurfaceImpl *>(&surfacePattern);
 	const QPixmap *pixmap = static_cast<QPixmap *>(surface->GetPaintDevice());
-	GetPainter()->drawTiledPixmap(QRectFromPRect(rc), *pixmap);
+	// Counted from the corner of the surface: a line that is drawn alone has to fit the pattern of its neighbours
+	const QRect target = QRectFromPRect(rc);
+	// Not antialiased, as in FillAligned: drawn again, the pixels at the edges would mix with what is there
+	QPainter *painter = GetPainter();
+	const bool antialiasing = painter->testRenderHint(QPainter::Antialiasing);
+	painter->setRenderHint(QPainter::Antialiasing, false);
+	painter->drawTiledPixmap(target, *pixmap, target.topLeft());
+	painter->setRenderHint(QPainter::Antialiasing, antialiasing);
 }
 
 void SurfaceImpl::RoundedRectangle(PRectangle rc, FillStroke fillStroke)

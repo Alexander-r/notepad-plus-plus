@@ -83,8 +83,8 @@ BOOL Notepad_plus::notify(SCNotification *notification)
 				notifyView->updateBeginEndSelectPosition(notification->modificationType & SC_MOD_INSERTTEXT, notification->position, notification->length);
 
 				// While the text modification, we make sure the link beblow the modification will be reprocessed
+				// Scintilla redraws what changed, and the notification of that paint (SCN_PAINTED) does it
 				_linkTriggered = true;
-				notifyView->redraw();
 
 				// for the backup system
 				buffer->setModifiedStatus(true);
@@ -103,7 +103,8 @@ BOOL Notepad_plus::notify(SCNotification *notification)
 
 			if (notification->modificationType & SC_MOD_CHANGEINDICATOR)
 			{
-				notifyView->redraw();
+				// Links are marked at the end of a paint, when their lines are already drawn
+				notifyView->redrawLines(notification->position, notification->length);
 			}
 			break;
 		}

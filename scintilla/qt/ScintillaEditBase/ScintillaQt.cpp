@@ -876,8 +876,20 @@ void ScintillaQt::SetScaleProperty()
 
 // Additions to merge in Scientific Toolworks widget structure
 
-void ScintillaQt::PartialPaint(const PRectangle &rect)
+// As in ScintillaGTK: a change between the painted parts is not drawn by this paint
+bool ScintillaQt::PaintContains(PRectangle rc)
 {
+	if (!Editor::PaintContains(rc))
+		return false;
+	if (rc.Empty() || rgnPaint.rectCount() < 2 || scaleTechnique == ScaleTechnique::PixelAligned)
+		return true;
+	return (QRegion(QRectFFromPRect(rc).toAlignedRect()) - rgnPaint).isEmpty();
+}
+
+void ScintillaQt::PartialPaint(const QRegion &region)
+{
+	const PRectangle rect = PRectFromQRect(region.boundingRect());
+	rgnPaint = region;
 	SetScaleProperty();
 	if (scaleTechnique == ScaleTechnique::PixelAligned) {
 		QWidget *widget = window(wMain.GetID());
@@ -885,9 +897,15 @@ void ScintillaQt::PartialPaint(const PRectangle &rect)
 	} else {
 		rcPaint = rect;
 	}
-	paintState = PaintState::painting;
 	PRectangle rcClient = GetClientRectangle();
-	paintingAllText = rcPaint.Contains(rcClient);
+	paintingAllText = PaintContains(rcClient);
+	if (!paintingAllText) {
+		// A change in the painted lines can restyle or fold the lines below them. Style these now,
+		// before the paint, so that those that change are redrawn too.
+		RefreshStyleData();
+		StyleAreaBounded(rcClient, false);
+	}
+	paintState = PaintState::painting;
 
 	AutoSurface surfacePaint(this);
 	if (scaleTechnique == ScaleTechnique::PixelAligned) {
