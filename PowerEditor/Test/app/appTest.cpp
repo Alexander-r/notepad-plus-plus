@@ -1770,6 +1770,87 @@ private slots:
 		QTRY_VERIFY(!mapDock->isVisible());
 	}
 
+	// A long line at the bottom of the text must not scroll the map sideways, or it jumps while the zone is dragged
+	void documentMapStaysAtTheStartOfLines()
+	{
+		QByteArray content;
+		for (int i = 1; i <= 400; ++i)
+			content += "line " + QByteArray::number(i) + ((i % 5 == 0) ? QByteArray(" is long").repeated(40) : QByteArray()) + "\n";
+		openWithContent(QStringLiteral("mapLongLines.txt"), content);
+		QCOMPARE(::SendMessage(currentEditor(), SCI_GETWRAPMODE), LRESULT(SC_WRAP_NONE));
+
+		// A wide window, and a font that is not at the smallest size in the map: the text shows more of a line than the map
+		Style* style = NppParameters::getInstance().getGlobalStylers().findByID(STYLE_DEFAULT);
+		QVERIFY(style);
+		const int fontSize = style->_fontSize;
+		NppGUI& nppGUI = NppParameters::getInstance().getNppGUI();
+		const writeTechnologyEngine technology = nppGUI._writeTechnologyEngine;
+		const QSize size = mainWindow()->size();
+		const auto restore = qScopeGuard([this, style, fontSize, &nppGUI, technology, size]()
+		{
+			mainWindow()->resize(size);
+			style->_fontSize = fontSize;
+			nppGUI._writeTechnologyEngine = technology;
+			send(WM_UPDATESCINTILLAS, FALSE);
+		});
+		mainWindow()->resize(1400, size.height());
+		style->_fontSize = 14;
+		nppGUI._writeTechnologyEngine = defaultTechnology; // no message about it when the text direction changes
+		send(WM_UPDATESCINTILLAS, FALSE);
+
+		command(IDM_VIEW_DOC_MAP);
+		QDockWidget* mapDock = nullptr;
+		const QList<QDockWidget*> docks = mainWindow()->findChildren<QDockWidget*>();
+		for (QDockWidget* dock : docks)
+		{
+			if (dock->windowTitle() == QStringLiteral("Document Map"))
+				mapDock = dock;
+		}
+		QVERIFY(mapDock);
+		QTRY_VERIFY(mapDock->isVisible());
+		QTest::qWait(50);
+
+		auto* mapEditor = mapDock->findChild<ScintillaEditBase*>();
+		QVERIFY(mapEditor);
+		QWidget* zone = nullptr;
+		const QList<QWidget*> children = mapDock->widget()->findChildren<QWidget*>(Qt::FindDirectChildrenOnly);
+		for (QWidget* child : children)
+		{
+			if (child != mapEditor)
+				zone = child;
+		}
+		QVERIFY(zone);
+
+		for (const int direction : { IDM_EDIT_LTR, IDM_EDIT_RTL })
+		{
+			if (direction == IDM_EDIT_RTL)
+				command(IDM_EDIT_RTL);
+			::SendMessage(currentEditor(), SCI_SETFIRSTVISIBLELINE, 0);
+
+			int sideways = 0;
+			const int start = 60;
+			QTest::mousePress(zone, Qt::LeftButton, Qt::NoModifier, QPoint(20, start));
+			const LRESULT before = ::SendMessage(currentEditor(), SCI_GETFIRSTVISIBLELINE);
+			for (int y = start; y < zone->height() - 60; y += 3)
+			{
+				QMouseEvent move(QEvent::MouseMove, QPointF(20, y), zone->mapToGlobal(QPointF(20, y)), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+				QCoreApplication::sendEvent(zone, &move);
+				if (mapEditor->send(SCI_GETXOFFSET) != 0)
+					++sideways;
+			}
+			QTest::mouseRelease(zone, Qt::LeftButton, Qt::NoModifier, QPoint(20, zone->height() - 60));
+			const LRESULT after = ::SendMessage(currentEditor(), SCI_GETFIRSTVISIBLELINE);
+			if (direction == IDM_EDIT_RTL)
+				command(IDM_EDIT_LTR);
+
+			QVERIFY(after > before + 20);
+			QCOMPARE(sideways, 0);
+		}
+
+		command(IDM_VIEW_DOC_MAP);
+		QTRY_VERIFY(!mapDock->isVisible());
+	}
+
 	void folderAsWorkspace()
 	{
 		QTemporaryDir folder;
