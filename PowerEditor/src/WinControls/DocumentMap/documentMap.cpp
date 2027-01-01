@@ -297,6 +297,7 @@ void DocumentMap::scrollMap()
 		// Let Scintilla scroll the map
 		_pMapView->execute(SCI_GOTOPOS, higherPos);
 		_pMapView->execute(SCI_GOTOPOS, lowerPos);
+		_pMapView->execute(SCI_SETXOFFSET, 0); // only up and down: the end of a long line is beyond the edge of the map
 
 		// Get top position of orange marker window
 		RECT rcMapView;
