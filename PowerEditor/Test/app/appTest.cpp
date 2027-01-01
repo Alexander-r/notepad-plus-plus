@@ -5004,6 +5004,49 @@ QT_WARNING_POP
 		::SendMessage(editor, SCI_SETSAVEPOINT, 0, 0);
 	}
 
+	// Edit > Auto-Completion > Word finds the words of the document that start like the one at the caret
+	void wordCompletion()
+	{
+		command(IDM_FILE_NEW);
+		HWND editor = currentEditor();
+		const auto complete = [this, editor](const QByteArray& text)
+		{
+			::SendMessage(editor, SCI_CLEARALL, 0, 0);
+			::SendMessage(editor, SCI_ADDTEXT, text.size(), reinterpret_cast<LPARAM>(text.constData()));
+			command(IDM_EDIT_AUTOCOMPLETE_CURRENTFILE);
+			QStringList words;
+			if (::SendMessage(editor, SCI_AUTOCACTIVE, 0, 0) != 0)
+			{
+				const QWidgetList widgets = QApplication::allWidgets();
+				for (QWidget* widget : widgets)
+				{
+					const auto* list = qobject_cast<QListWidget*>(widget);
+					if (!list || !list->isVisible() || !list->isWindow())
+						continue;
+					for (int i = 0; i < list->count(); ++i)
+						words.append(list->item(i)->text());
+				}
+				::SendMessage(editor, SCI_AUTOCCANCEL, 0, 0);
+			}
+			return words.join(u' ');
+		};
+
+		// Each word once, up to a space or punctuation, only from its start, and not the word at the caret itself
+		QCOMPARE(complete("value vast,value my_vote2 (very-long) v v2\nv"), QStringLiteral("v2 value vast very-long"));
+		// The case matters in plain text
+		QCOMPARE(complete("Value vast vote v"), QStringLiteral("vast vote"));
+		// A letter outside ASCII is a part of the word before and after, other characters are not
+		QCOMPARE(complete("\xC3\xA9vase \xE2\x82\xACvote vis\xC3\xA9 v"), QString::fromUtf8("vis\xC3\xA9 vote"));
+		QCOMPARE(complete("\xC3\xA9tude \xC3\xA9t\xC3\xA9 tu \xC3\xA9"), QString::fromUtf8("\xC3\xA9t\xC3\xA9 \xC3\xA9tude"));
+
+		// But not in SQL
+		command(IDM_LANG_SQL);
+		QCOMPARE(complete("Zeta zoo ZOO z"), QStringLiteral("Zeta zoo ZOO"));
+
+		::SendMessage(editor, SCI_CLEARALL, 0, 0);
+		::SendMessage(editor, SCI_SETSAVEPOINT, 0, 0);
+	}
+
 	// The last session comes back with its tabs, and recent files do not get in the way of starting
 	void restoredSession()
 	{
