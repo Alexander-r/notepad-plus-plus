@@ -1002,16 +1002,19 @@ void Editor::ScrollTo(Sci::Line line, bool moveThumb) {
 		SetTopLine(topLineNew);
 		// Optimize by styling the view as this will invalidate any needed area
 		// which could abort the initial paint if discovered later.
-		StyleAreaBounded(GetClientRectangle(), true);
+		// Notepad++ Qt port: after ScrollText, as Qt moves the areas that are already invalidated along with the picture.
 #ifndef UNDER_CE
-		// Perform redraw rather than scroll if many lines would be redrawn anyway.
 		if (performBlit) {
 			ScrollText(linesToMove);
-		} else {
+		}
+		StyleAreaBounded(GetClientRectangle(), true);
+		// Perform redraw rather than scroll if many lines would be redrawn anyway.
+		if (!performBlit) {
 			Redraw();
 		}
 		willRedrawAll = false;
 #else
+		StyleAreaBounded(GetClientRectangle(), true);
 		Redraw();
 #endif
 		if (moveThumb) {

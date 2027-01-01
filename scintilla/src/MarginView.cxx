@@ -482,7 +482,8 @@ void MarginView::PaintMargin(Surface *surface, Sci::Line topLine, PRectangle rc,
 					// Required because of special way brush is created for selection margin
 					// Ensure patterns line up when scrolling with separate margin view
 					// by choosing correctly aligned variant.
-					const bool invertPhase = static_cast<int>(ptOrigin.y) & 1;
+					// Notepad++ Qt port: and when scrolling moves the picture by an odd number of pixels
+					const bool invertPhase = (static_cast<int>(ptOrigin.y) + topLine * vs.lineHeight) & 1;
 					surface->FillRectangle(rcOneMargin,
 						invertPhase ? *pixmapSelPattern : *pixmapSelPatternOffset1);
 				} else {

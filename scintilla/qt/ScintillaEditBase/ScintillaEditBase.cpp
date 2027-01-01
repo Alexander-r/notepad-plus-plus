@@ -48,6 +48,8 @@ ScintillaEditBase::ScintillaEditBase(QWidget *parent)
 	setFocusPolicy(Qt::StrongFocus);
 	setAttribute(Qt::WA_StaticContents);
 	viewport()->setAutoFillBackground(false);
+	// Scintilla draws every pixel. Qt has to know: only then does it scroll by moving the picture instead of drawing it all again.
+	viewport()->setAttribute(Qt::WA_OpaquePaintEvent);
 	setAttribute(Qt::WA_KeyCompression);
 	setAttribute(Qt::WA_InputMethodEnabled);
 
@@ -143,7 +145,7 @@ bool ScintillaEditBase::event(QEvent *event)
 
 void ScintillaEditBase::paintEvent(QPaintEvent *event)
 {
-	sqt->PartialPaint(PRectFromQRect(event->rect()));
+	sqt->PartialPaint(event->region());
 }
 
 namespace {

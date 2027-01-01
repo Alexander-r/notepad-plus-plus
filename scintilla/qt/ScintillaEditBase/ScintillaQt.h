@@ -168,7 +168,8 @@ private:
 
 protected:
 
-	void PartialPaint(const PRectangle &rect);
+	void PartialPaint(const QRegion &region);
+	bool PaintContains(PRectangle rc) override;
 
 	void DragEnter(const Point &point);
 	void DragMove(const Point &point);
@@ -185,6 +186,7 @@ private:
 	int vMax, hMax;   // Scroll bar maximums.
 	int vPage, hPage; // Scroll bar page sizes.
 
+	QRegion rgnPaint; // what is painted now: rcPaint is only the box around it
 	bool haveMouseCapture;
 	bool dragWasDropped;
 	int rectangularSelectionModifier;

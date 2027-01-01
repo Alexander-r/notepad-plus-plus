@@ -2720,6 +2720,23 @@ void ScintillaEditView::getVisibleStartAndEndPosition(intptr_t* startPos, intptr
 	*endPos = execute(SCI_GETLINEENDPOSITION, line);
 }
 
+void ScintillaEditView::redrawLines(intptr_t position, intptr_t length) const
+{
+	const intptr_t firstLine = execute(SCI_LINEFROMPOSITION, position);
+	const intptr_t lastLine = execute(SCI_LINEFROMPOSITION, position + length);
+
+	// Lines on the screen: a wrapped line has several, a hidden one none
+	const intptr_t topLine = execute(SCI_GETFIRSTVISIBLELINE);
+	const intptr_t begin = std::max<intptr_t>(execute(SCI_VISIBLEFROMDOCLINE, firstLine) - topLine, 0);
+	const intptr_t end = std::min<intptr_t>(execute(SCI_VISIBLEFROMDOCLINE, lastLine + 1) - topLine, execute(SCI_LINESONSCREEN) + 1);
+	if (begin >= end)
+		return;
+
+	QWidget* viewport = static_cast<QAbstractScrollArea*>(_hSelf)->viewport();
+	const int lineHeight = static_cast<int>(execute(SCI_TEXTHEIGHT, firstLine));
+	viewport->update(0, static_cast<int>(begin) * lineHeight, viewport->width(), static_cast<int>(end - begin) * lineHeight);
+}
+
 char * ScintillaEditView::getWordFromRange(char * txt, size_t size, size_t pos1, size_t pos2)
 {
     if (!size)

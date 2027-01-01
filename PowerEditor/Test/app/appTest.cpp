@@ -6776,6 +6776,122 @@ QT_WARNING_POP
 		dialog->hide();
 	}
 
+	// Only what changed is drawn: the line of a typed letter, and the lines that a wheel step brings into view. And what
+	// stays on the screen is the same picture as after drawing everything.
+	void typingAndScrollingDrawOnlyWhatChanged()
+	{
+		struct Painted : QObject
+		{
+			int most = 0; // height of all the painted parts together
+			bool eventFilter(QObject*, QEvent* event) override
+			{
+				if (event->type() == QEvent::Paint)
+				{
+					int height = 0;
+					for (const QRect& part : static_cast<QPaintEvent*>(event)->region())
+						height += part.height();
+					most = std::max(most, height);
+				}
+				return false;
+			}
+		};
+
+		command(IDM_FILE_NEW);
+		HWND editor = currentEditor();
+		QByteArray text;
+		for (int i = 0; i < 300; ++i)
+			text += "line " + QByteArray::number(i) + " with some words\n";
+		::SendMessage(editor, SCI_SETTEXT, 0, reinterpret_cast<LPARAM>(text.constData()));
+		const auto caretPeriod = ::SendMessage(editor, SCI_GETCARETPERIOD);
+		::SendMessage(editor, SCI_SETCARETPERIOD, 0);
+		QWidget* view = qobject_cast<QAbstractScrollArea*>(editor)->viewport();
+		const auto settle = []() { QTest::qWait(100); };
+		const auto screenshot = [view]()
+		{
+			const QPoint corner = view->mapTo(view->window(), QPoint());
+			return view->screen()->grabWindow(view->window()->winId(), corner.x(), corner.y(), view->width(), view->height()).toImage();
+		};
+		const auto compareWithFullPaint = [&](const char* what)
+		{
+			settle();
+			const QImage partly = screenshot();
+			view->update();
+			settle();
+			QVERIFY2(!partly.isNull() && partly == screenshot(), what);
+		};
+
+		const auto line = ::SendMessage(editor, SCI_GETFIRSTVISIBLELINE) + 5;
+		::SendMessage(editor, SCI_GOTOPOS, ::SendMessage(editor, SCI_GETLINEENDPOSITION, line));
+		QTest::keyClicks(editor, QStringLiteral(" x")); // the first letter also changes the tab and the title
+		settle();
+
+		Painted painted;
+		view->installEventFilter(&painted);
+		const int lineHeight = static_cast<int>(::SendMessage(editor, SCI_TEXTHEIGHT, line));
+		QVERIFY(view->height() > 8 * lineHeight);
+		QTest::keyClicks(editor, QStringLiteral("y"));
+		settle();
+		QVERIFY(painted.most > 0);
+		QVERIFY2(painted.most <= 5 * lineHeight, qPrintable(QStringLiteral("%1 of %2").arg(painted.most).arg(view->height())));
+		compareWithFullPaint("typed letter");
+
+		// The underline of a link is added after its line was drawn
+		for (const QChar letter : QStringLiteral(" http://example.com/a b"))
+		{
+			QTest::keyClicks(editor, QString(letter));
+			compareWithFullPaint("typed link");
+		}
+
+		for (const int delta : { -120, -120, -120, 120 })
+		{
+			settle();
+			painted.most = 0;
+			const auto first = ::SendMessage(editor, SCI_GETFIRSTVISIBLELINE);
+			const QPointF middle = view->rect().center();
+			QWheelEvent wheel(middle, view->mapToGlobal(middle), {}, { 0, delta }, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+			QCoreApplication::sendEvent(view, &wheel);
+			settle();
+			const auto moved = std::abs(::SendMessage(editor, SCI_GETFIRSTVISIBLELINE) - first);
+			QVERIFY(moved > 0);
+			// Qt can move the picture only by whole pixels of the screen
+			const double pixels = static_cast<double>(moved) * lineHeight * view->devicePixelRatioF();
+			if (qFuzzyCompare(pixels, std::round(pixels)))
+				QVERIFY2(painted.most <= (moved + 2) * lineHeight, qPrintable(QStringLiteral("%1 of %2").arg(painted.most).arg(view->height())));
+			compareWithFullPaint("wheel");
+		}
+
+		// Changes that reach further than the painted lines: the fold margin after a scroll, a comment, and the highlighted brace
+		// of a line between two painted ones
+		command(IDM_LANG_CPP);
+		QByteArray code;
+		for (int i = 0; i < 100; ++i)
+			code += "void f" + QByteArray::number(i) + "()\n{\n\tif (a)\n\t{\n\t\tb(c);\n\t}\n}\n";
+		::SendMessage(editor, SCI_SETTEXT, 0, reinterpret_cast<LPARAM>(code.constData()));
+		settle();
+		for (const char* typed : { "/*", "*/", "}", "{", "\"" })
+		{
+			for (const int delta : { -120, 0, 120 })
+			{
+				const QPointF middle = view->rect().center();
+				QWheelEvent wheel(middle, view->mapToGlobal(middle), {}, { 0, delta }, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+				if (delta)
+					QCoreApplication::sendEvent(view, &wheel);
+				const auto changed = ::SendMessage(editor, SCI_GETFIRSTVISIBLELINE) + 4;
+				::SendMessage(editor, SCI_GOTOPOS, ::SendMessage(editor, SCI_GETLINEENDPOSITION, changed));
+				QTest::keyClicks(editor, QString::fromLatin1(typed));
+				compareWithFullPaint(typed);
+				QTest::keyClick(editor, Qt::Key_Backspace);
+				::SendMessage(editor, SCI_TOGGLEFOLD, changed + 7);
+				compareWithFullPaint(typed);
+			}
+		}
+
+		view->removeEventFilter(&painted);
+		::SendMessage(editor, SCI_SETCARETPERIOD, caretPeriod);
+		::SendMessage(editor, SCI_SETSAVEPOINT);
+		command(IDM_FILE_CLOSE);
+	}
+
 	// After an exception, the modified documents are saved in a folder of their own. This renames them, so it comes last.
 	void emergencySavesModifiedDocuments()
 	{
